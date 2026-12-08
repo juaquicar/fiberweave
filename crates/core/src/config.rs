@@ -67,8 +67,9 @@ pub struct Loss {
 #[serde(default)]
 pub struct Costs {
     pub currency: String,
-    /// Civil works per metre for: major road, street, service road, footpath, track.
-    pub route_per_m: [f64; 5],
+    /// Civil works per metre for: major road, street, service road, footpath,
+    /// track, and pulling cable through a duct that already exists.
+    pub route_per_m: [f64; 6],
     /// Cable supply per metre for 12, 24, 48, 96, 144 and 288 fibres.
     pub cable_per_m: [f64; 6],
     pub cable_install_per_m: f64,
@@ -132,7 +133,7 @@ impl Default for Costs {
     fn default() -> Self {
         Costs {
             currency: "EUR".into(),
-            route_per_m: [55.0, 40.0, 30.0, 25.0, 18.0],
+            route_per_m: [55.0, 40.0, 30.0, 25.0, 18.0, 4.0],
             cable_per_m: [0.9, 1.1, 1.5, 2.2, 3.0, 5.0],
             cable_install_per_m: 1.5,
             drop_per_m: 1.2,

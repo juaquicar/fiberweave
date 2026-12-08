@@ -100,6 +100,26 @@ fiberweave plan "Your town" --config mine.toml
 `--strict` makes it usable in CI: a design change that leaves homes outside the
 optical budget fails the build.
 
+### Your own data
+
+OpenStreetMap is the default, not a requirement. `--site` also takes a plain
+GeoJSON `FeatureCollection` in WGS84, so a cadastre or an operator's inventory
+can drive the design:
+
+```sh
+fiberweave plan --site my-district.geojson
+```
+
+- **Lines** are where cable can run. `"class"` is `major`, `street`, `service`,
+  `path`, `track` or `duct`; an OpenStreetMap `"highway"` value works too.
+- **A line with `"class": "duct"`** (or `"existing": true`) is infrastructure
+  that is already there. Pulling cable through it costs 4 per metre instead of
+  18 to 55 for a new trench, so the route follows it whenever that pays off.
+- **Points and polygons** are buildings. `"homes"` is taken as given, so the
+  count is yours and not an estimate; `"homes": 0` leaves a building out.
+
+Lines join where they share a vertex, as in any routable network.
+
 ## What it decides for you
 
 | | Step | How |
@@ -180,9 +200,10 @@ Run it with `cargo run -p fiberweave-core --example basic`.
 
 This is a first draft for an engineer, not a construction project.
 
-- **It does not know what is already in the ground.** No existing ducts, poles or
-  manholes: every metre of route is costed as new civil works, which is the
-  expensive case. Real projects reuse infrastructure wherever they can.
+- **From OpenStreetMap alone, it does not know what is already in the ground.**
+  Every metre of route is costed as new civil works, which is the expensive
+  case. Real projects reuse infrastructure wherever they can: give it your
+  ducts as GeoJSON (see *Your own data*) and it will.
 - **Home counts are estimates** wherever OpenStreetMap does not tag the number
   of flats. In Lanjarón the estimate (2,876 served plus 264 left out) is close
   to the census; in towns with large untagged buildings it can be well off.

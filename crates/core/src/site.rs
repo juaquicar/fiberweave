@@ -12,9 +12,19 @@ pub const CLASS_STREET: u8 = 1;
 pub const CLASS_SERVICE: u8 = 2;
 pub const CLASS_PATH: u8 = 3;
 pub const CLASS_TRACK: u8 = 4;
-pub const N_CLASSES: usize = 5;
-pub const CLASS_NAMES: [&str; N_CLASSES] =
-    ["major road", "street", "service road", "footpath", "track"];
+/// Civil infrastructure that is already there (a duct, a pole line): cable can
+/// be pulled through it for a fraction of what a new trench costs. OpenStreetMap
+/// knows nothing about it; it comes from an operator's own inventory.
+pub const CLASS_DUCT: u8 = 5;
+pub const N_CLASSES: usize = 6;
+pub const CLASS_NAMES: [&str; N_CLASSES] = [
+    "major road",
+    "street",
+    "service road",
+    "footpath",
+    "track",
+    "existing duct",
+];
 
 pub const KIND_RESIDENTIAL: u8 = 0;
 pub const KIND_HOUSE: u8 = 1;
@@ -320,7 +330,151 @@ impl Site {
         Ok(site)
     }
 
-    /// Accepts either format, sniffing the first bytes.
+    /// Build a site from a GeoJSON `FeatureCollection` in WGS84, for data that
+    /// does not come from OpenStreetMap (a cadastre, an operator's inventory).
+    ///
+    /// Lines are places where cable can run. Their `class` property is one of
+    /// `major`, `street`, `service`, `path`, `track` or `duct` (or its number,
+    /// 0 to 5); an OpenStreetMap `highway` value is understood too, and
+    /// `"existing": true` is the same as `duct`. Lines without any of them are
+    /// streets.
+    ///
+    /// Points and polygons are buildings. `homes` is the number of connections
+    /// to provide and is taken as given, so zero leaves the building out.
+    /// Without it the usual estimate applies, from `levels`, `kind`
+    /// (`residential`, `house` or `business`) and the footprint (`area` in m²
+    /// for points); a bare point is one home.
+    pub fn from_geojson(json: &str, name: &str) -> Result<Site, SiteError> {
+        let fc: FeatureCollection =
+            serde_json::from_str(json).map_err(|e| SiteError(format!("malformed GeoJSON: {e}")))?;
+        let mut site = Site {
+            name: fc
+                .name
+                .filter(|n| !n.is_empty())
+                .unwrap_or_else(|| name.to_string()),
+            ..Default::default()
+        };
+        let pt = |v: &serde_json::Value| -> Option<[f64; 2]> {
+            let (x, y) = (v.get(0)?.as_f64()?, v.get(1)?.as_f64()?);
+            (x.abs() <= 180.0 && y.abs() <= 90.0).then_some([x, y])
+        };
+        let line = |v: &serde_json::Value| -> Vec<[f64; 2]> {
+            v.as_array()
+                .map(|a| a.iter().filter_map(pt).collect())
+                .unwrap_or_default()
+        };
+        let none = serde_json::Map::new();
+        for f in &fc.features {
+            let (Some(g), props) = (&f.geometry, f.properties.as_ref().unwrap_or(&none)) else {
+                continue;
+            };
+            let num = |k: &str| {
+                props.get(k).and_then(|v| {
+                    v.as_f64()
+                        .or_else(|| v.as_str().and_then(|s| s.trim().parse().ok()))
+                })
+            };
+            let text = |k: &str| props.get(k).and_then(|v| v.as_str()).unwrap_or("");
+            match g.kind.as_str() {
+                "LineString" | "MultiLineString" => {
+                    let existing = props.get("existing").and_then(|v| v.as_bool()) == Some(true);
+                    let class = if existing {
+                        CLASS_DUCT
+                    } else if let Some(n) = props.get("class").and_then(|v| v.as_u64()) {
+                        (n as u8).min(N_CLASSES as u8 - 1)
+                    } else {
+                        match text("class") {
+                            "major" => CLASS_MAJOR,
+                            "street" => CLASS_STREET,
+                            "service" => CLASS_SERVICE,
+                            "path" => CLASS_PATH,
+                            "track" => CLASS_TRACK,
+                            "duct" => CLASS_DUCT,
+                            _ => road_class(text("highway")).unwrap_or(CLASS_STREET),
+                        }
+                    };
+                    let parts = if g.kind == "LineString" {
+                        vec![line(&g.coordinates)]
+                    } else {
+                        g.coordinates
+                            .as_array()
+                            .map(|a| a.iter().map(line).collect())
+                            .unwrap_or_default()
+                    };
+                    for pts in parts {
+                        let pts: Vec<[f64; 2]> = pts.iter().map(|p| [q(p[0]), q(p[1])]).collect();
+                        if pts.len() >= 2 {
+                            site.roads.push(Road { class, pts });
+                        }
+                    }
+                }
+                "Point" | "Polygon" | "MultiPolygon" => {
+                    let rings: Vec<Vec<[f64; 2]>> = match g.kind.as_str() {
+                        "Point" => vec![pt(&g.coordinates).into_iter().collect()],
+                        // outer rings only: a courtyard does not move the door
+                        "Polygon" => g.coordinates.get(0).map(line).into_iter().collect(),
+                        _ => g
+                            .coordinates
+                            .as_array()
+                            .map(|a| a.iter().filter_map(|p| p.get(0)).map(line).collect())
+                            .unwrap_or_default(),
+                    };
+                    let Some(first) = rings.iter().find_map(|r| r.first().copied()) else {
+                        continue;
+                    };
+                    let proj = Proj::new(first[0], first[1]);
+                    let (mut area, mut cx, mut cy, mut n) = (0.0, 0.0, 0.0, 0.0);
+                    for r in &rings {
+                        let m: Vec<[f64; 2]> = r.iter().map(|p| proj.fwd(p[0], p[1])).collect();
+                        let (a, c) = ring_area_centroid(&m);
+                        let w = a.max(1.0);
+                        area += a;
+                        cx += c[0] * w;
+                        cy += c[1] * w;
+                        n += w;
+                    }
+                    if n == 0.0 {
+                        continue;
+                    }
+                    let c = proj.inv([cx / n, cy / n]);
+                    let homes = num("homes");
+                    if homes.is_some_and(|h| h < 0.5) {
+                        continue;
+                    }
+                    let point = g.kind == "Point";
+                    let area = num("area").unwrap_or(area).max(0.0);
+                    let kind = match text("kind") {
+                        "business" => KIND_BUSINESS,
+                        "house" => KIND_HOUSE,
+                        "residential" => KIND_RESIDENTIAL,
+                        // a point with nothing else known about it is one front door
+                        _ if point && area == 0.0 => KIND_HOUSE,
+                        _ => KIND_RESIDENTIAL,
+                    };
+                    site.buildings.push(Building {
+                        lon: q(c[0]),
+                        lat: q(c[1]),
+                        area: area as f32,
+                        levels: num("levels").map_or(0, |v| v.clamp(0.0, 200.0).round() as u8),
+                        flats: homes.map_or(0, |v| v.clamp(0.0, 5000.0).round() as u16),
+                        kind,
+                    });
+                }
+                _ => {}
+            }
+        }
+        if site.roads.is_empty() {
+            return Err(SiteError(
+                "the GeoJSON has no lines for cable to follow".into(),
+            ));
+        }
+        if site.buildings.is_empty() {
+            return Err(SiteError("the GeoJSON has no buildings to connect".into()));
+        }
+        Ok(site)
+    }
+
+    /// Accepts any of the three formats, sniffing the text.
     pub fn from_any(json: &str, name: &str) -> Result<Site, SiteError> {
         if json
             .trim_start()
@@ -328,10 +482,32 @@ impl Site {
             .is_some_and(|h| h.contains("fiberweave_site"))
         {
             Site::from_json(json)
+        } else if json.contains("\"FeatureCollection\"") {
+            Site::from_geojson(json, name)
         } else {
             Site::from_overpass(json, name)
         }
     }
+}
+
+#[derive(Deserialize)]
+struct FeatureCollection {
+    #[serde(default)]
+    name: Option<String>,
+    features: Vec<Feature>,
+}
+#[derive(Deserialize)]
+struct Feature {
+    geometry: Option<Geometry>,
+    #[serde(default)]
+    properties: Option<serde_json::Map<String, serde_json::Value>>,
+}
+#[derive(Deserialize)]
+struct Geometry {
+    #[serde(rename = "type")]
+    kind: String,
+    #[serde(default)]
+    coordinates: serde_json::Value,
 }
 
 #[derive(Serialize, Deserialize, Default)]

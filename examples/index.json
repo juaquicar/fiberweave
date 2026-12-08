@@ -18,5 +18,10 @@
   "id": "santa-fe",
   "label": "Santa Fe · ES",
   "name": "Santa Fe, Spain"
+ },
+ {
+  "id": "almensilla",
+  "label": "Almensilla · ES",
+  "name": "Almensilla, Spain"
  }
 ]

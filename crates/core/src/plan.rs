@@ -158,9 +158,97 @@ pub struct Stats {
     pub route_m_per_home: f32,
 }
 
+/// One run of cable between two places where it is opened: the central
+/// office, a cabinet, a box or a splice closure.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Cable {
+    /// `"feeder"` or `"distribution"`.
+    pub tier: &'static str,
+    /// Fibres in use at the head of the run.
+    pub fibres: u32,
+    /// Fibre count of the cable to buy, and how many of them run in parallel.
+    pub size: u32,
+    pub cables: u32,
+    pub length_m: f32,
+    /// Tree nodes from the central-office end to the far end.
+    pub nodes: Vec<u32>,
+}
+
 impl Plan {
+    /// The cables to lay, as continuous runs. The tree stores fibre counts per
+    /// street segment; an inventory wants one record per cable.
+    pub fn cables(&self) -> Vec<Cable> {
+        use crate::config::CABLE_SIZES;
+        let t = &self.tree;
+        let n = t.lon.len();
+        let size_for = |need: u32| match CABLE_SIZES.iter().find(|&&s| s >= need) {
+            Some(&s) => (s, 1),
+            None => {
+                let big = *CABLE_SIZES.last().unwrap();
+                (big, need.div_ceil(big))
+            }
+        };
+        let mut opened: Vec<bool> = t.closure.iter().map(|&c| c == 1).collect();
+        opened[0] = true;
+        for &c in &self.cabinets.node {
+            opened[c as usize] = true;
+        }
+        let mut out = Vec::new();
+        for (tier, count, at_boxes) in [
+            ("feeder", &t.feeder, false),
+            ("distribution", &t.distribution, true),
+        ] {
+            let mut stop = opened.clone();
+            if at_boxes {
+                for &b in &self.boxes.node {
+                    stop[b as usize] = true;
+                }
+            }
+            let mut kids: Vec<Vec<u32>> = vec![Vec::new(); n];
+            for v in 1..n {
+                if count[v] > 0 {
+                    kids[t.parent[v] as usize].push(v as u32);
+                }
+            }
+            for v in 1..n {
+                let pa = t.parent[v] as usize;
+                if count[v] == 0 {
+                    continue;
+                }
+                let continues = !stop[pa]
+                    && pa != 0
+                    && kids[pa].len() == 1
+                    && count[pa] > 0
+                    && size_for(count[pa]) == size_for(count[v]);
+                if continues {
+                    continue;
+                }
+                let (size, cables) = size_for(count[v]);
+                let mut nodes = vec![pa as u32, v as u32];
+                let mut end = v;
+                while !stop[end]
+                    && kids[end].len() == 1
+                    && size_for(count[kids[end][0] as usize]) == (size, cables)
+                {
+                    end = kids[end][0] as usize;
+                    nodes.push(end as u32);
+                }
+                out.push(Cable {
+                    tier,
+                    fibres: count[v],
+                    size,
+                    cables,
+                    length_m: t.depth[end] - t.depth[pa],
+                    nodes,
+                });
+            }
+        }
+        out
+    }
+
     /// The network as GeoJSON, ready for QGIS or any GIS. Features carry a
-    /// `layer` property: route, cabinet, box, home or central_office.
+    /// `layer` property: route, cable, closure, cabinet, box, home or
+    /// central_office.
     pub fn to_geojson(&self) -> String {
         use serde_json::{json, Value};
         let t = &self.tree;
@@ -184,6 +272,22 @@ impl Plan {
                 "geometry": {"type": "LineString", "coordinates": [[t.lon[pa], t.lat[pa]], [t.lon[v], t.lat[v]]]},
                 "properties": {"layer": "route", "tier": tier, "class": t.class[v], "feeder_fibres": t.feeder[v],
                     "distribution_fibres": t.distribution[v], "drops": t.drops[v], "from_co_m": t.depth[v]}}));
+        }
+        for (i, c) in self.cables().iter().enumerate() {
+            let line: Vec<[f64; 2]> = c
+                .nodes
+                .iter()
+                .map(|&v| [t.lon[v as usize], t.lat[v as usize]])
+                .collect();
+            f.push(json!({"type": "Feature",
+                "geometry": {"type": "LineString", "coordinates": line},
+                "properties": {"layer": "cable", "id": i, "tier": c.tier, "fibres_used": c.fibres,
+                    "fibres": c.size, "cables": c.cables, "length_m": c.length_m}}));
+        }
+        for v in 1..t.lon.len() {
+            if t.closure[v] == 1 {
+                f.push(pt(t.lon[v], t.lat[v], json!({"layer": "closure"})));
+            }
         }
         for (i, &n) in self.cabinets.node.iter().enumerate() {
             let n = n as usize;

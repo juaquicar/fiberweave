@@ -186,3 +186,105 @@ fn geojson_export_is_valid() {
     assert_eq!(count("home"), plan.homes.lon.len());
     assert_eq!(count("route"), plan.tree.lon.len() - 1);
 }
+
+/// Two rows of houses on parallel streets, joined by a cross street at each
+/// end. `duct` marks the northern street as an existing duct.
+fn two_streets(duct: bool) -> String {
+    let mut f = vec![
+        format!(
+            r#"{{"type":"Feature","properties":{{"class":"street"}},"geometry":{{"type":"LineString","coordinates":[[-3.7000,37.1800],[-3.6950,37.1800]]}}}}"#
+        ),
+        format!(
+            r#"{{"type":"Feature","properties":{{"class":"street","existing":{duct}}},"geometry":{{"type":"LineString","coordinates":[[-3.7000,37.1810],[-3.6950,37.1810]]}}}}"#
+        ),
+        r#"{"type":"Feature","properties":null,"geometry":{"type":"MultiLineString","coordinates":[[[-3.7000,37.1800],[-3.7000,37.1810]],[[-3.6950,37.1800],[-3.6950,37.1810]]]}}"#.to_string(),
+    ];
+    for i in 0..20 {
+        let lon = -3.6998 + i as f64 * 0.00025;
+        // a point with a known number of homes, as an operator's address layer has it
+        f.push(format!(
+            r#"{{"type":"Feature","properties":{{"homes":{}}},"geometry":{{"type":"Point","coordinates":[{lon},37.17995]}}}}"#,
+            1 + i % 3
+        ));
+        // a footprint with nothing known about it
+        f.push(format!(
+            r#"{{"type":"Feature","properties":{{}},"geometry":{{"type":"Polygon","coordinates":[[[{lon},37.18105],[{},37.18105],[{},37.18112],[{lon},37.18112],[{lon},37.18105]]]}}}}"#,
+            lon + 0.0001,
+            lon + 0.0001
+        ));
+    }
+    // homes: 0 means "do not connect this one"
+    f.push(r#"{"type":"Feature","properties":{"homes":0},"geometry":{"type":"Point","coordinates":[-3.6975,37.18005]}}"#.to_string());
+    format!(
+        r#"{{"type":"FeatureCollection","name":"Two streets","features":[{}]}}"#,
+        f.join(",")
+    )
+}
+
+#[test]
+fn geojson_sites_take_homes_as_given() {
+    let site = Site::from_any(&two_streets(false), "ignored").unwrap();
+    assert_eq!(site.name, "Two streets");
+    assert_eq!(site.roads.len(), 4);
+    assert_eq!(site.buildings.len(), 40);
+    let given: u32 = (0..20).map(|i| 1 + i % 3).sum();
+    let plan = design(&Prepared::new(site), &Config::default()).unwrap();
+    // the 20 footprints are small and untagged: one home each
+    assert_eq!(plan.stats.homes + plan.stats.homes_excluded, given + 20);
+}
+
+#[test]
+fn an_existing_duct_is_cheaper_than_a_new_trench() {
+    let cfg = Config::default();
+    let run = |duct| {
+        design(
+            &Prepared::new(Site::from_geojson(&two_streets(duct), "x").unwrap()),
+            &cfg,
+        )
+        .unwrap()
+    };
+    let (fresh, reuse) = (run(false), run(true));
+    let civil = |p: &Plan, item: &str| {
+        p.bom
+            .iter()
+            .filter(|l| l.group == "civil" && l.item.contains(item))
+            .map(|l| l.qty)
+            .sum::<f64>()
+    };
+    assert_eq!(civil(&fresh, "existing duct"), 0.0);
+    assert!(civil(&reuse, "existing duct") > 300.0, "the duct is used");
+    assert!(reuse.stats.cost_total < fresh.stats.cost_total);
+    assert_eq!(reuse.stats.homes, fresh.stats.homes);
+}
+
+#[test]
+fn cables_cover_every_fibre_carrying_segment_exactly_once() {
+    let plan = hamlet(&Config::default());
+    let t = &plan.tree;
+    for (tier, count) in [("feeder", &t.feeder), ("distribution", &t.distribution)] {
+        let mut seen = vec![0u32; t.lon.len()];
+        for c in plan.cables().iter().filter(|c| c.tier == tier) {
+            assert!(c.size * c.cables >= c.fibres);
+            for pair in c.nodes.windows(2) {
+                assert_eq!(
+                    t.parent[pair[1] as usize], pair[0] as i32,
+                    "a cable follows the tree"
+                );
+                assert!(
+                    count[pair[1] as usize] <= c.fibres,
+                    "fibres only leave on the way out"
+                );
+                seen[pair[1] as usize] += 1;
+            }
+            let run = t.depth[*c.nodes.last().unwrap() as usize] - t.depth[c.nodes[0] as usize];
+            assert!((run - c.length_m).abs() < 0.01);
+        }
+        for v in 1..t.lon.len() {
+            assert_eq!(
+                seen[v],
+                (count[v] > 0) as u32,
+                "segment {v} of the {tier} tier"
+            );
+        }
+    }
+}

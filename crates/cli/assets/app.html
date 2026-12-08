@@ -214,6 +214,7 @@ const I18N = {
     some_ko: (ok, ko) => `<span class="ok">✓ ${ok}</span> in budget · <span class="ko">✗ ${ko} out of budget</span>: too much loss between the central office and the home.`,
     excluded: n => ` ${n} more are left out: reaching them costs more than the limit.`,
     looking: "Looking for the town…", downloading: "Downloading streets and buildings from OpenStreetMap…",
+    retrying: n => `The OpenStreetMap servers are busy. Trying again (${n} of 3)…`,
     weaving: "Designing the network…", notfound: q => `OpenStreetMap does not know a place called “${q}”.`,
     toobig: (n, km) => `${n} covers ${km} km². That is more than a town: try a district or a smaller place.`,
     busy: "The OpenStreetMap servers are busy. Try again in a minute, or open one of the examples.",
@@ -242,6 +243,7 @@ const I18N = {
     some_ko: (ok, ko) => `<span class="ok">✓ ${ok}</span> dentro de presupuesto · <span class="ko">✗ ${ko} fuera</span>: demasiada pérdida entre la central y el hogar.`,
     excluded: n => ` Otros ${n} se quedan fuera: llegar a ellos cuesta más que el límite.`,
     looking: "Buscando el municipio…", downloading: "Descargando calles y edificios de OpenStreetMap…",
+    retrying: n => `Los servidores de OpenStreetMap están ocupados. Reintentando (${n} de 3)…`,
     weaving: "Diseñando la red…", notfound: q => `OpenStreetMap no conoce ningún sitio llamado «${q}».`,
     toobig: (n, km) => `${n} ocupa ${km} km². Eso es más que un municipio: prueba con un barrio o un sitio más pequeño.`,
     busy: "Los servidores de OpenStreetMap están ocupados. Prueba en un minuto o abre uno de los ejemplos.",
@@ -865,7 +867,24 @@ async function loadExample(ex) {
   } catch (e) { status(String(e.message || e), "err"); }
   busy = false;
 }
-const OVERPASS = ["https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter", "https://overpass.kumi.systems/api/interpreter"];
+const OVERPASS = ["https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter", "https://overpass.kumi.systems/api/interpreter", "https://maps.mail.ru/osm/tools/overpass/api/interpreter"];
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/** One query against every mirror, in rounds: a busy server is usually free again within seconds. */
+async function overpass(query, onWait) {
+  for (let round = 0; round < 3; round++) {
+    if (round) { onWait(round); await sleep(round * 5000); }
+    for (const url of OVERPASS) {
+      try {
+        const r = await fetch(url, { method: "POST", body: "data=" + encodeURIComponent(query), headers: { "Content-Type": "application/x-www-form-urlencoded" } });
+        if (!r.ok) continue;
+        const b = new Uint8Array(await r.arrayBuffer());
+        // a mirror that is up but broken answers 200 with an error page, or JSON with no elements
+        if (b[0] === 123 && b.length > 400) return b;
+      } catch (e) { /* next mirror */ }
+    }
+  }
+  return null;
+}
 async function searchTown(q) {
   if (busy || !W || !q.trim()) return; busy = true; $("go").disabled = true;
   document.querySelectorAll(".chip").forEach((c) => c.classList.remove("on"));
@@ -884,15 +903,7 @@ async function searchTown(q) {
     else { const pad = Math.max(0, 0.012 - (n - s) / 2); area = `(${s - pad},${w - pad},${n + pad},${e + pad})`; }
     const query = `[out:json][timeout:120];${pre}(way[highway]${area};way[building]${area};relation[building]${area};);out geom qt;`;
     status(T("downloading"));
-    let bytes = null;
-    for (const url of OVERPASS) {
-      try {
-        const r = await fetch(url, { method: "POST", body: "data=" + encodeURIComponent(query), headers: { "Content-Type": "application/x-www-form-urlencoded" } });
-        if (!r.ok) continue;
-        const b = new Uint8Array(await r.arrayBuffer());
-        if (b[0] === 123) { bytes = b; break; }
-      } catch (e) { /* next mirror */ }
-    }
+    const bytes = await overpass(query, (n) => status(T("retrying", n + 1)));
     if (!bytes) throw new Error(T("busy"));
     await loadBytes(bytes, name);
   } catch (e) { status(String(e.message || e), "err"); }
