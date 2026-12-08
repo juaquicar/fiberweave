@@ -288,3 +288,29 @@ fn cables_cover_every_fibre_carrying_segment_exactly_once() {
         }
     }
 }
+
+#[test]
+fn the_geojson_export_carries_the_rules_it_was_designed_with() {
+    let site = Site::from_any(include_str!("../../../examples/hallstatt.site.json"), "").unwrap();
+    let cfg = Config {
+        split_l1: 4,
+        split_l2: 16,
+        ..Config::default()
+    };
+    let plan = design(&Prepared::new(site), &cfg).unwrap();
+    let v: serde_json::Value = serde_json::from_str(&plan.to_geojson()).unwrap();
+    let m = &v["fiberweave"];
+    assert_eq!(m["format"], "fiberweave-design");
+    assert_eq!(m["version"], 1);
+    assert_eq!(m["pon"], "gpon-b+");
+    assert_eq!(
+        (m["split_l1"].as_u64(), m["split_l2"].as_u64()),
+        (Some(4), Some(16))
+    );
+    assert_eq!(m["stats"]["homes"].as_u64(), Some(plan.stats.homes as u64));
+    assert_eq!(m["co"]["lon"].as_f64(), Some(plan.co.lon));
+    assert!(m["bom"].as_array().is_some_and(|b| !b.is_empty()));
+    // still a plain FeatureCollection for any GIS
+    assert_eq!(v["type"], "FeatureCollection");
+    assert!(v["features"].as_array().is_some_and(|f| !f.is_empty()));
+}

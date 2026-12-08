@@ -165,7 +165,7 @@ body.report #controls, body.report form#search, body.report .chips { display: no
       <button class="btn" id="b-cut" data-t="cut">✂ Cut a cable</button>
       <button class="btn" id="b-bom" data-t="bom">Bill of materials</button>
       <button class="btn" id="b-json">plan.json</button>
-      <button class="btn" id="b-geo">GeoJSON</button>
+      <button class="btn" id="b-geo" data-t="geo">GeoJSON · aGIS</button>
     </div>
     <div id="cutbox"></div>
     <div id="bom" hidden><h3 data-t="bom">Bill of materials</h3><table class="bom" id="bom-t"></table></div>
@@ -218,6 +218,7 @@ const I18N = {
     weaving: "Designing the network…", notfound: q => `OpenStreetMap does not know a place called “${q}”.`,
     toobig: (n, km) => `${n} covers ${km} km². That is more than a town: try a district or a smaller place.`,
     busy: "The OpenStreetMap servers are busy. Try again in a minute, or open one of the examples.",
+    geo: "GeoJSON · aGIS", geo_tip: "Download the design as GeoJSON. Opens in QGIS, and aGIS imports it (Diseño FTTH instantáneo → Importar desde fiberweave) to add the equipment and cables to your inventory.",
     nowasm: "This is a saved report. Open the live designer to redesign it.",
     f_olt: "OLT", f_conn: "connectors", f_feeder: "feeder", f_l1: "splitter", f_dist: "distribution", f_l2: "splitter", f_drop: "drop",
     f_spl: "splices", f_ont: "ONT", sens: "receiver limit",
@@ -247,6 +248,7 @@ const I18N = {
     weaving: "Diseñando la red…", notfound: q => `OpenStreetMap no conoce ningún sitio llamado «${q}».`,
     toobig: (n, km) => `${n} ocupa ${km} km². Eso es más que un municipio: prueba con un barrio o un sitio más pequeño.`,
     busy: "Los servidores de OpenStreetMap están ocupados. Prueba en un minuto o abre uno de los ejemplos.",
+    geo: "GeoJSON · aGIS", geo_tip: "Descarga el diseño en GeoJSON. Se abre en QGIS, y aGIS lo importa (Diseño FTTH instantáneo → Importar desde fiberweave) para dar de alta equipos y cables en tu inventario.",
     nowasm: "Esto es un informe guardado. Abre el diseñador en vivo para rediseñarlo.",
     f_olt: "OLT", f_conn: "conectores", f_feeder: "alimentación", f_l1: "splitter", f_dist: "distribución", f_l2: "splitter", f_drop: "acometida",
     f_spl: "empalmes", f_ont: "ONT", sens: "límite del receptor",
@@ -840,6 +842,7 @@ function applyLang() {
   document.querySelectorAll("[data-t]").forEach((el) => { el.innerHTML = T(el.dataset.t); });
   document.querySelectorAll("[data-ph]").forEach((el) => { el.placeholder = T(el.dataset.ph); });
   $("lang").textContent = LANG === "es" ? "EN" : "ES";
+  $("b-geo").title = T("geo_tip");
   if (plan) { renderStatic(); renderHome(); renderCut(); kpis(anim.on ? 0.5 : 1); }
 }
 $("lang").onclick = () => { LANG = LANG === "es" ? "en" : "es"; applyLang(); };

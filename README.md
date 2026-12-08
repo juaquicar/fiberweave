@@ -76,6 +76,22 @@ $ fiberweave plan "Santa Fe, Granada, Spain"
 `network.geojson` opens in QGIS with every route segment, cabinet, box and home
 as a feature. `plan.json` is the full design for your own tooling.
 
+### Take it to your inventory: aGIS
+
+The GeoJSON export is self-describing: next to the features it carries a
+`fiberweave` member with the format (`fiberweave-design`, version 1), the PON
+class, both split ratios, the central office, the statistics and the bill of
+materials. GIS software ignores it; a tool that imports the design does not
+need a second file.
+
+[aGIS](https://www.stratosgs.com) reads it as is. In a TELCO project, open
+*Diseño FTTH instantáneo* → **Importar desde fiberweave**, pick the
+`network.geojson` the CLI wrote (or the file from the demo's
+**GeoJSON · aGIS** button) and the design shows on the project map; *Llevar al
+inventario* then adds the central office, cabinets, boxes, closures and cables
+to the inventory as a proposal, with their splitters and fibre counts. Splits
+up to 1:16 per level are accepted. Splices are left to the designer.
+
 ### Install
 
 Pre-built binaries for Linux, macOS and Windows are on the

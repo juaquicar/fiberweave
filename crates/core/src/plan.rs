@@ -11,6 +11,11 @@ pub const STATUS_WEAK: u8 = 1;
 pub const STATUS_HOT: u8 = 2;
 pub const STATUS_NAMES: [&str; 3] = ["ok", "too weak", "too strong"];
 
+/// Identifies a design exported as GeoJSON (the `fiberweave` member of the
+/// FeatureCollection). Bump the version when a consumer would have to change.
+pub const DESIGN_FORMAT: &str = "fiberweave-design";
+pub const DESIGN_VERSION: u32 = 1;
+
 #[derive(Serialize, Debug, Clone)]
 pub struct Plan {
     pub name: String,
@@ -313,6 +318,25 @@ impl Plan {
                 "fibre_m": h.len_m[i], "loss_up_db": h.loss_up[i], "loss_down_db": h.loss_down[i], "rx_dbm": h.rx_dbm[i],
                 "status": STATUS_NAMES[h.status[i] as usize]})));
         }
-        json!({"type": "FeatureCollection", "name": self.name, "features": f}).to_string()
+        // The `fiberweave` member travels with the features so a tool that
+        // imports the design (aGIS does) knows the rules it was built with
+        // without a second file. GIS software ignores foreign members.
+        json!({
+            "type": "FeatureCollection",
+            "name": self.name,
+            "fiberweave": {
+                "format": DESIGN_FORMAT,
+                "version": DESIGN_VERSION,
+                "name": self.name,
+                "pon": self.optics.pon.id,
+                "split_l1": self.optics.split_l1,
+                "split_l2": self.optics.split_l2,
+                "co": self.co,
+                "stats": self.stats,
+                "bom": self.bom,
+            },
+            "features": f,
+        })
+        .to_string()
     }
 }
