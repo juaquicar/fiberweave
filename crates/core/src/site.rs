@@ -306,7 +306,8 @@ impl Site {
                 pts,
             });
         }
-        for b in f.b.chunks_exact(6) {
+        for i in 0..f.b.len() / 6 {
+            let b = &f.b[i * 6..i * 6 + 6];
             site.buildings.push(Building {
                 lon: d(b[0], f.lon0),
                 lat: d(b[1], f.lat0),
