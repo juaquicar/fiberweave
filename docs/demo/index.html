@@ -723,8 +723,10 @@ function frame(now) {
   if (!plan) return;
   if (anim.on) {
     const f = Math.min(1, (now - anim.t0) / anim.dur);
-    // start slow so the first streets are seen, then accelerate
-    anim.D = G.maxDepth * (0.12 * f + 0.88 * f * f * (3 - 2 * f)) + 1;
+    // start slow so the first streets are seen, then accelerate; pace it by
+    // how much cable has appeared, or one long rural branch would eat the show
+    const e = 0.12 * f + 0.88 * f * f * (3 - 2 * f), q = G.eDepth;
+    anim.D = (q.length ? 0.7 * q[Math.min(q.length - 1, Math.floor(e * q.length))] + 0.3 * G.maxDepth * e : G.maxDepth * e) + 1;
     kpis(f);
     if (f >= 1) { anim.on = false; anim.D = Infinity; kpis(1); anim.doneAt = now; }
     netDirty = true;
@@ -733,10 +735,10 @@ function frame(now) {
   drawFx(now);
   if (anim.doneAt && now - anim.doneAt > 2600) { anim.doneAt = 0; window.__done = true; }
 }
-function play() {
+function play(ms) {
   if (!plan) return;
   window.__done = false; pulses = [];
-  anim.dur = Math.min(13000, 6500 + G.n / 6); anim.t0 = performance.now(); anim.on = true; anim.D = 0; anim.doneAt = 0;
+  anim.dur = ms > 0 ? ms : Math.min(13000, 6500 + G.n / 6); anim.t0 = performance.now(); anim.on = true; anim.D = 0; anim.doneAt = 0;
 }
 window.__play = play;
 map.on("move", () => { netDirty = true; });
@@ -818,7 +820,7 @@ for (const [id, key, f] of [["c-pon", "pon", String], ["c-l1", "split_l1", Numbe
   $(id).addEventListener("change", (e) => { cfg[key] = f(e.target.value); redesign(); });
 $("c-cost").addEventListener("input", (e) => { const v = +e.target.value; cfg.max_route_cost_per_home = v >= 12500 ? 0 : v; redesign(); });
 $("c-take").addEventListener("input", (e) => { cfg.take_rate = +e.target.value / 100; redesign(); });
-$("b-play").onclick = play;
+$("b-play").onclick = () => play();
 $("b-cut").onclick = () => { cut.mode = !cut.mode; if (!cut.mode) cutAt(-1); renderCut(); };
 $("b-auto").onclick = () => { cfg.co = null; redesign({ animate: true }); if (plan) cfg.co = [plan.co.lon, plan.co.lat]; };
 $("b-bom").onclick = () => { $("bom").hidden = !$("bom").hidden; if (!$("bom").hidden) $("bom").scrollIntoView({ behavior: "smooth", block: "nearest" }); };

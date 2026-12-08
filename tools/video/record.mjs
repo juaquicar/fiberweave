@@ -63,9 +63,11 @@ const fit = (ms = 0) => ev((ms) => { const p = window.__fw.plan(), h = p.homes; 
 
 const scenes = {
   // the network grows out of the central office
-  async build({ dur }) {
-    await ev(() => window.__fw.play());
-    await frames(dur);
+  async build({ dur, lines }) {
+    // only the central office while the narrator explains where the data comes from
+    await ev(() => { window.__fw.play(1e9); });
+    const start = lines[1] - 2.2;
+    await frames(dur, at([[start, () => ev((ms) => window.__fw.play(ms), (dur - start - 3.2) * 1000)]]));
   },
   // one home, and every decibel between it and the central office
   async light({ dur, lines }) {
@@ -125,8 +127,13 @@ const scenes = {
       if (t > 0.3 && i % 3 === 0 && typed < text.length) { typed++; await ev((s) => { const q = document.getElementById('q'); q.focus(); q.value = s; }, text.slice(0, typed)); }
     });
     await ev(() => { window.__fw.example('palmanova'); });
-    await page.waitForFunction('window.__fw.plan() && window.__fw.plan().name.includes("Palmanova")', { timeout: 30000 });
-    await new Promise((r) => setTimeout(r, 7000));   // tiles for the new town
+    // waitForFunction polls on requestAnimationFrame, which the virtual clock owns: poll by hand
+    for (let i = 0; i < 300; i++) {
+      if (await ev(() => !!window.__fw.plan() && window.__fw.plan().name.includes('Palmanova'))) break;
+      await ev(() => window.__vtStep(1));
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    for (let i = 0; i < 70; i++) { await ev(() => window.__vtStep(1)); await new Promise((r) => setTimeout(r, 100)); }   // tiles for the new town
     await ev(() => { window.__map.triggerRepaint(); window.__fw.play(); });
     await frames(dur - 2.8);
   },

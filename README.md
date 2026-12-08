@@ -6,6 +6,7 @@ Automatic FTTH design from OpenStreetMap, down to the optical power every single
 <p align="center">
   <a href="https://juaquicar.github.io/fiberweave/demo/"><b>▶ Live designer</b></a> ·
   <a href="https://juaquicar.github.io/fiberweave/">Project page</a> ·
+  <a href="https://youtu.be/lNWauvGUkGE">2-minute video</a> (<a href="https://youtu.be/W8Y-wbVugyg">español</a>) ·
   <a href="https://github.com/juaquicar/fiberweave/releases">Download</a>
 </p>
 
