@@ -1,0 +1,10 @@
+target/
+out/
+/plans/
+node_modules/
+*.wav
+tools/video/build_*/
+tools/video/frames*/
+tools/video/voices/
+tools/video/*.log
+tools/video/timings_*.json

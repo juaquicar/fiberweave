@@ -1,0 +1,214 @@
+//! The result of a design, laid out as flat arrays so that it serialises
+//! small and a browser can draw it without reshaping.
+
+use crate::config::PonClass;
+use serde::Serialize;
+
+pub const STATUS_OK: u8 = 0;
+/// Too much loss: the signal arrives below what the receiver can read.
+pub const STATUS_WEAK: u8 = 1;
+/// Too little loss: the receiver would be overloaded.
+pub const STATUS_HOT: u8 = 2;
+pub const STATUS_NAMES: [&str; 3] = ["ok", "too weak", "too strong"];
+
+#[derive(Serialize, Debug, Clone)]
+pub struct Plan {
+    pub name: String,
+    /// west, south, east, north
+    pub bbox: [f64; 4],
+    pub co: Co,
+    pub optics: Optics,
+    pub tree: Tree,
+    pub boxes: Boxes,
+    pub cabinets: Cabinets,
+    pub homes: Homes,
+    /// Buildings left out because reaching them costs more than the limit.
+    pub excluded: Excluded,
+    pub stats: Stats,
+    pub bom: Vec<BomLine>,
+}
+
+#[derive(Serialize, Debug, Clone)]
+pub struct Co {
+    pub lon: f64,
+    pub lat: f64,
+    /// True when the position was chosen by the designer.
+    pub auto: bool,
+}
+
+#[derive(Serialize, Debug, Clone)]
+pub struct Optics {
+    pub pon: PonClass,
+    pub split_l1: u32,
+    pub split_l2: u32,
+    pub l1_db: f64,
+    pub l2_db: f64,
+    pub connectors: u32,
+    pub connector_db: f64,
+    pub splice_db: f64,
+    pub margin_db: f64,
+}
+
+/// The civil route, rooted at the central office (node 0). Every other node
+/// owns the segment that joins it to `parent`.
+#[derive(Serialize, Debug, Clone, Default)]
+pub struct Tree {
+    pub lon: Vec<f64>,
+    pub lat: Vec<f64>,
+    pub parent: Vec<i32>,
+    /// Metres of route from the central office.
+    pub depth: Vec<f32>,
+    pub class: Vec<u8>,
+    /// Fibres in use on the segment, by network tier.
+    pub feeder: Vec<u32>,
+    pub distribution: Vec<u32>,
+    pub drops: Vec<u32>,
+    pub closure: Vec<u8>,
+}
+
+#[derive(Serialize, Debug, Clone, Default)]
+pub struct Boxes {
+    pub node: Vec<u32>,
+    pub homes: Vec<u32>,
+    pub cabinet: Vec<u32>,
+    /// 1 when the box sits inside a multi-dwelling building.
+    pub mdu: Vec<u8>,
+}
+
+#[derive(Serialize, Debug, Clone, Default)]
+pub struct Cabinets {
+    pub node: Vec<u32>,
+    pub boxes: Vec<u32>,
+    pub splitters: Vec<u32>,
+    pub homes: Vec<u32>,
+}
+
+/// One entry per building and box pair (a large building can use several boxes).
+#[derive(Serialize, Debug, Clone, Default)]
+pub struct Homes {
+    pub lon: Vec<f64>,
+    pub lat: Vec<f64>,
+    pub units: Vec<u32>,
+    pub kind: Vec<u8>,
+    /// Tree node where the drop leaves the street.
+    pub node: Vec<u32>,
+    #[serde(rename = "box")]
+    pub box_: Vec<u32>,
+    pub drop_m: Vec<f32>,
+    /// Fibre length from the OLT.
+    pub len_m: Vec<f32>,
+    pub splices: Vec<u32>,
+    /// Path loss upstream and downstream, dB, margin not included.
+    pub loss_up: Vec<f32>,
+    pub loss_down: Vec<f32>,
+    /// Worst-case optical power at the ONT, dBm.
+    pub rx_dbm: Vec<f32>,
+    pub status: Vec<u8>,
+}
+
+#[derive(Serialize, Debug, Clone, Default)]
+pub struct Excluded {
+    pub lon: Vec<f64>,
+    pub lat: Vec<f64>,
+    pub units: Vec<u32>,
+}
+
+#[derive(Serialize, Debug, Clone)]
+pub struct BomLine {
+    pub group: &'static str,
+    pub item: String,
+    pub qty: f64,
+    pub unit: &'static str,
+    pub unit_cost: f64,
+    pub total: f64,
+}
+
+#[derive(Serialize, Debug, Clone)]
+pub struct Stats {
+    pub buildings: u32,
+    pub buildings_unreachable: u32,
+    pub homes: u32,
+    /// Homes left out by the cost limit.
+    pub homes_excluded: u32,
+    pub homes_ok: u32,
+    pub homes_weak: u32,
+    pub homes_hot: u32,
+    pub boxes: u32,
+    pub box_fill: f64,
+    pub cabinets: u32,
+    pub pon_ports: u32,
+    pub closures: u32,
+    pub route_m: f64,
+    pub feeder_cable_m: f64,
+    pub distribution_cable_m: f64,
+    pub drop_cable_m: f64,
+    pub fibre_km: f64,
+    pub longest_path_m: f64,
+    pub loss_mean_db: f32,
+    pub loss_max_db: f32,
+    pub loss_min_db: f32,
+    pub worst_margin_db: f32,
+    pub take_rate: f64,
+    pub homes_connected: u32,
+    pub currency: String,
+    pub cost_passed: f64,
+    pub cost_total: f64,
+    pub cost_per_home_passed: f64,
+    pub cost_per_home_connected: f64,
+    pub route_m_per_home: f32,
+}
+
+impl Plan {
+    /// The network as GeoJSON, ready for QGIS or any GIS. Features carry a
+    /// `layer` property: route, cabinet, box, home or central_office.
+    pub fn to_geojson(&self) -> String {
+        use serde_json::{json, Value};
+        let t = &self.tree;
+        let mut f: Vec<Value> = Vec::new();
+        let pt = |lon: f64, lat: f64, props: Value| json!({"type": "Feature", "geometry": {"type": "Point", "coordinates": [lon, lat]}, "properties": props});
+        f.push(pt(
+            self.co.lon,
+            self.co.lat,
+            json!({"layer": "central_office", "pon_ports": self.stats.pon_ports}),
+        ));
+        for v in 1..t.lon.len() {
+            let pa = t.parent[v] as usize;
+            let tier = if t.feeder[v] > 0 {
+                "feeder"
+            } else if t.distribution[v] > 0 {
+                "distribution"
+            } else {
+                "drop"
+            };
+            f.push(json!({"type": "Feature",
+                "geometry": {"type": "LineString", "coordinates": [[t.lon[pa], t.lat[pa]], [t.lon[v], t.lat[v]]]},
+                "properties": {"layer": "route", "tier": tier, "class": t.class[v], "feeder_fibres": t.feeder[v],
+                    "distribution_fibres": t.distribution[v], "drops": t.drops[v], "from_co_m": t.depth[v]}}));
+        }
+        for (i, &n) in self.cabinets.node.iter().enumerate() {
+            let n = n as usize;
+            f.push(pt(
+                t.lon[n],
+                t.lat[n],
+                json!({"layer": "cabinet", "id": i, "boxes": self.cabinets.boxes[i],
+                "splitters": self.cabinets.splitters[i], "homes": self.cabinets.homes[i]}),
+            ));
+        }
+        for (i, &n) in self.boxes.node.iter().enumerate() {
+            let n = n as usize;
+            f.push(pt(
+                t.lon[n],
+                t.lat[n],
+                json!({"layer": "box", "id": i, "cabinet": self.boxes.cabinet[i],
+                "homes": self.boxes.homes[i], "mdu": self.boxes.mdu[i] == 1}),
+            ));
+        }
+        let h = &self.homes;
+        for i in 0..h.lon.len() {
+            f.push(pt(h.lon[i], h.lat[i], json!({"layer": "home", "homes": h.units[i], "box": h.box_[i], "drop_m": h.drop_m[i],
+                "fibre_m": h.len_m[i], "loss_up_db": h.loss_up[i], "loss_down_db": h.loss_down[i], "rx_dbm": h.rx_dbm[i],
+                "status": STATUS_NAMES[h.status[i] as usize]})));
+        }
+        json!({"type": "FeatureCollection", "name": self.name, "features": f}).to_string()
+    }
+}

@@ -1,0 +1,85 @@
+<!doctype html>
+<html data-lang="es"><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#05080f;--panel:#0b111f;--line:rgba(140,170,220,.2);--ink:#eaf1ff;--mute:#93a2c2;--gold:#ffc53d;--cyan:#35e0ff;--mint:#6dffc0;--red:#ff3d5a;--mono:"JetBrains Mono",monospace}
+*{box-sizing:border-box}
+html,body{margin:0;width:1920px;height:1080px;background:var(--bg);color:var(--ink);font-family:"Space Grotesk",system-ui,sans-serif;overflow:hidden}
+html[data-lang=en] [lang=es],html[data-lang=es] [lang=en]{display:none}
+section{display:none;position:absolute;inset:0;padding:100px 140px 200px;flex-direction:column;justify-content:center}
+section.on{display:flex}
+.bg{position:absolute;inset:0;background:radial-gradient(1100px 700px at 80% 26%,rgba(255,197,61,.13),transparent 60%),radial-gradient(1000px 700px at 10% 92%,rgba(53,224,255,.11),transparent 60%)}
+section>*{position:relative}
+.kick{font:600 26px var(--mono);letter-spacing:.24em;color:var(--gold);text-transform:uppercase;margin-bottom:28px}
+h1{font-size:148px;line-height:1;margin:0;letter-spacing:-.045em;font-weight:700}
+h1 em{font-style:normal;background:linear-gradient(100deg,#ffd15c 10%,#35e0ff 90%);-webkit-background-clip:text;background-clip:text;color:transparent}
+h2{font-size:86px;line-height:1.05;margin:0 0 38px;letter-spacing:-.035em;font-weight:700}
+p{font-size:42px;line-height:1.4;color:#c2cfea;margin:0 0 24px;max-width:1500px}
+p b{color:var(--ink)}
+.center{align-items:center;text-align:center}
+.row{display:flex;gap:80px;align-items:center}
+.vs{display:flex;gap:50px;align-items:stretch;margin-top:54px}
+.vs div{background:var(--panel);border:2px solid var(--line);border-radius:22px;padding:34px 54px;min-width:520px}
+.vs b{display:block;font:700 112px var(--mono);letter-spacing:-.05em;line-height:1.05}
+.vs span.l{font-size:32px;color:var(--mute)}
+.steps{display:grid;grid-template-columns:1fr 1fr;gap:22px 34px;margin-top:10px}
+.steps div{background:var(--panel);border:2px solid var(--line);border-radius:18px;padding:26px 32px;font-size:36px;color:#d5e0f7}
+.steps div b{font:700 26px var(--mono);color:var(--gold);margin-right:16px;letter-spacing:.08em}
+pre{font:36px/1.7 var(--mono);background:#070b15;border:2px solid var(--line);border-radius:18px;padding:36px 44px;margin:0;color:#d5e0f7}
+pre .c{color:#62739a}pre .g{color:var(--gold)}
+.url{font:600 58px var(--mono);color:var(--gold);margin-top:40px}
+svg{display:block}
+svg text{font-family:"JetBrains Mono",monospace}
+</style></head><body>
+
+<section id="title" class="center"><div class="bg"></div>
+  <div class="kick">fiberweave</div>
+  <h1><span lang="es">Escribe un municipio.<br><em>Obtén su red de fibra.</em></span><span lang="en">Type a town.<br><em>Get a fibre network.</em></span></h1>
+  <div class="vs">
+    <div><b style="color:var(--mute)"><span lang="es">días</span><span lang="en">days</span></b><span class="l"><span lang="es">un primer diseño, a mano</span><span lang="en">a first design, by hand</span></span></div>
+    <div><b style="color:var(--gold)">50 ms</b><span class="l"><span lang="es">el mismo diseño, con fiberweave</span><span lang="en">the same design, with fiberweave</span></span></div>
+  </div>
+</section>
+
+<section id="physics"><div class="bg"></div>
+  <div class="kick"><span lang="es">El problema físico</span><span lang="en">The physical problem</span></div>
+  <h2><span lang="es">Una red sin amplificadores</span><span lang="en">A network with no amplifiers</span></h2>
+  <svg width="1640" height="470" viewBox="0 0 1640 470">
+    <defs><linearGradient id="fade" x1="0" x2="1"><stop offset="0" stop-color="#fff"/><stop offset=".25" stop-color="#ffc53d"/><stop offset=".62" stop-color="#35e0ff" stop-opacity=".75"/><stop offset="1" stop-color="#35e0ff" stop-opacity=".25"/></linearGradient></defs>
+    <!-- power falling along the path -->
+    <path d="M60,70 L380,84 L380,200 L900,216 L900,332 L1500,348" fill="none" stroke="url(#fade)" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+    <line x1="40" x2="1600" y1="400" y2="400" stroke="#ff3d5a" stroke-width="3" stroke-dasharray="12 9"/>
+    <text x="1600" y="436" fill="#ff8a9a" font-size="26" text-anchor="end"><tspan lang="es">límite del receptor · −27 dBm</tspan><tspan lang="en">receiver limit · −27 dBm</tspan></text>
+    <circle cx="60" cy="70" r="15" fill="#fff"/><text x="40" y="36" fill="#fff" font-size="28" font-weight="700">OLT +1.5 dBm</text>
+    <rect x="352" y="120" width="56" height="56" rx="8" fill="#ffc53d" transform="rotate(45 380 148)"/><text x="440" y="158" fill="#ffc53d" font-size="30" font-weight="700">1:8 · −10.5 dB</text>
+    <rect x="876" y="252" width="48" height="48" rx="6" fill="#35e0ff"/><text x="950" y="288" fill="#35e0ff" font-size="30" font-weight="700">1:8 · −10.5 dB</text>
+    <circle cx="1500" cy="348" r="15" fill="#6dffc0"/><text x="1500" y="316" fill="#6dffc0" font-size="28" text-anchor="middle" font-weight="700">ONT −23 dBm</text>
+    <text x="640" y="196" fill="#93a2c2" font-size="24" text-anchor="middle">0.35 dB / km</text>
+    <text x="1200" y="328" fill="#93a2c2" font-size="24" text-anchor="middle">0.35 dB / km</text>
+  </svg>
+</section>
+
+<section id="limits"><div class="bg"></div>
+  <div class="kick"><span lang="es">Sin adornos</span><span lang="en">Honest limits</span></div>
+  <h2><span lang="es">Un primer borrador, no un proyecto</span><span lang="en">A first draft, not a project</span></h2>
+  <div class="steps">
+    <div><b>01</b><span lang="es">No sabe qué canalizaciones ya existen</span><span lang="en">It does not know which ducts already exist</span></div>
+    <div><b>02</b><span lang="es">Los hogares son una estimación</span><span lang="en">Home counts are an estimate</span></div>
+    <div><b>03</b><span lang="es">El trazado es un árbol, sin anillos</span><span lang="en">The route is a tree, with no rings</span></div>
+    <div><b>04</b><span lang="es">Los costes son configurables, no reales</span><span lang="en">Costs are configurable, not real quotes</span></div>
+  </div>
+</section>
+
+<section id="cta" class="center"><div class="bg"></div>
+  <div class="kick"><span lang="es">Código abierto · Rust · WebAssembly</span><span lang="en">Open source · Rust · WebAssembly</span></div>
+  <h1 style="font-size:120px"><span lang="es">Pruébalo en tu navegador</span><span lang="en">Try it in your browser</span></h1>
+  <div class="url">github.com/juaquicar/fiberweave</div>
+  <pre style="margin-top:46px;text-align:left"><span class="c">$</span> <span class="g">fiberweave</span> plan "<span lang="es">Tu municipio</span><span lang="en">Your town</span>"</pre>
+</section>
+
+<script>
+const q = new URLSearchParams(location.search);
+document.documentElement.dataset.lang = q.get("lang") || "es";
+document.getElementById(q.get("s") || "title").classList.add("on");
+</script>
+</body></html>

@@ -1,0 +1,930 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>fiberweave · type a town, get a fibre network</title>
+<meta name="description" content="Automatic FTTH network design in your browser: routes, splitters, cables and the optical power every home receives.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 26'%3E%3Crect width='26' height='26' rx='6' fill='%2305080f'/%3E%3Ccircle cx='13' cy='13' r='3.2' fill='%23fff'/%3E%3Ccircle cx='13' cy='13' r='5.6' fill='none' stroke='%23ffc53d' stroke-width='1.6'/%3E%3Cpath d='M13 7.4V2M13 18.6V24M7.4 13H2M18.6 13H24M9 9 5 5M17 9l4-4M9 17l-4 4M17 17l4 4' stroke='%2335e0ff' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.6.0/dist/maplibre-gl.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #05080f;
+  --glass: rgba(9, 14, 26, .84);
+  --line: rgba(140, 170, 220, .16);
+  --text: #eaf1ff;
+  --muted: #8a9abb;
+  --feeder: #ffc53d;
+  --dist: #35e0ff;
+  --drop: #9db8ff;
+  --good: #6dffc0;
+  --bad: #ff3d5a;
+  --sans: "Space Grotesk", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 var(--sans); overflow: hidden; }
+#map, #net, #fx { position: absolute; inset: 0; width: 100%; height: 100%; }
+#net, #fx { pointer-events: none; }
+.maplibregl-ctrl-attrib { font: 10px var(--sans); background: rgba(5, 8, 15, .6) !important; color: #7f8cab; }
+.maplibregl-ctrl-attrib a { color: #9fb0d4; }
+.maplibregl-canvas { outline: none; }
+button, select, input { font: inherit; color: inherit; }
+
+.panel { position: absolute; z-index: 5; background: var(--glass); border: 1px solid var(--line); border-radius: 14px; backdrop-filter: blur(14px) saturate(1.3); -webkit-backdrop-filter: blur(14px) saturate(1.3); box-shadow: 0 20px 60px rgba(0, 0, 0, .45); }
+#left { top: 14px; left: 14px; width: 330px; max-height: calc(100% - 28px); display: flex; flex-direction: column; }
+#right { top: 14px; right: 14px; width: 348px; max-height: calc(100% - 28px); overflow: auto; padding: 16px 16px 14px; }
+#left .scroll { overflow: auto; padding: 0 16px 14px; }
+.brand { display: flex; align-items: center; gap: 10px; padding: 14px 16px 10px; }
+.brand svg { flex: none; }
+.brand b { font-size: 19px; letter-spacing: -.02em; font-weight: 700; }
+.brand .sp { flex: 1; }
+.brand a, .brand button { background: none; border: 1px solid var(--line); border-radius: 8px; padding: 3px 8px; font-size: 12px; color: var(--muted); cursor: pointer; text-decoration: none; }
+.brand a:hover, .brand button:hover { color: var(--text); border-color: rgba(140, 170, 220, .4); }
+form#search { display: flex; gap: 6px; padding: 0 16px; }
+#q { flex: 1; min-width: 0; background: rgba(255, 255, 255, .05); border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; outline: none; }
+#q:focus { border-color: var(--dist); box-shadow: 0 0 0 3px rgba(53, 224, 255, .15); }
+#q::placeholder { color: #66769a; }
+.go { background: linear-gradient(135deg, #ffd15c, #ff9f2e); color: #241500; border: 0; border-radius: 10px; padding: 0 14px; font-weight: 700; cursor: pointer; }
+.go:disabled { filter: grayscale(1); opacity: .5; cursor: default; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 16px 12px; }
+.chip { background: rgba(255, 255, 255, .05); border: 1px solid var(--line); border-radius: 99px; padding: 3px 10px; font-size: 12px; color: #c4d2ee; cursor: pointer; }
+.chip:hover, .chip.on { border-color: var(--feeder); color: #fff; }
+h3 { font: 600 10.5px var(--sans); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin: 14px 0 8px; }
+h3:first-child { margin-top: 2px; }
+.kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.kpi { background: rgba(255, 255, 255, .035); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+.kpi.wide { grid-column: span 2; }
+.kpi .v { font: 700 21px var(--mono); letter-spacing: -.03em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.kpi .v small { font-size: 12px; font-weight: 500; color: var(--muted); margin-left: 3px; }
+.kpi .l { font-size: 11.5px; color: var(--muted); }
+.kpi.gold .v { color: var(--feeder); }
+.kpi.cyan .v { color: var(--dist); }
+.kpi.good .v { color: var(--good); }
+.kpi.bad .v { color: var(--bad); }
+.row { display: flex; align-items: center; gap: 8px; margin: 7px 0; }
+.row label { flex: 1; font-size: 12.5px; color: #c4d2ee; }
+.row output { font: 500 12px var(--mono); color: var(--text); min-width: 62px; text-align: right; }
+select { background: rgba(255, 255, 255, .06); border: 1px solid var(--line); border-radius: 8px; padding: 5px 8px; outline: none; }
+select option { background: #0c1322; }
+input[type=range] { -webkit-appearance: none; appearance: none; width: 118px; height: 4px; border-radius: 4px; background: rgba(255, 255, 255, .14); outline: none; }
+input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; border-radius: 50%; background: var(--feeder); cursor: pointer; box-shadow: 0 0 10px rgba(255, 197, 61, .6); }
+input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border: 0; border-radius: 50%; background: var(--feeder); cursor: pointer; }
+.hint { font-size: 12px; color: var(--muted); margin: 6px 0 0; }
+.hint b { color: var(--feeder); font-weight: 600; }
+.btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.btn { background: rgba(255, 255, 255, .05); border: 1px solid var(--line); border-radius: 8px; padding: 5px 10px; font-size: 12px; cursor: pointer; color: #c4d2ee; text-decoration: none; }
+.btn:hover { color: #fff; border-color: rgba(140, 170, 220, .45); }
+.btn.on { background: rgba(255, 61, 90, .18); border-color: var(--bad); color: #fff; }
+#cutbox { display: none; margin-top: 10px; border: 1px solid rgba(255, 61, 90, .55); background: rgba(255, 61, 90, .1); border-radius: 10px; padding: 9px 11px; font-size: 12.5px; }
+#cutbox.on { display: block; }
+#cutbox b { font: 700 20px var(--mono); color: #ff6b82; display: block; letter-spacing: -.03em; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 11.5px; color: var(--muted); margin-top: 10px; }
+.legend i { display: inline-block; width: 16px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 5px; }
+.legend i.dot { width: 8px; height: 8px; border-radius: 50%; }
+.legend i.dia { width: 8px; height: 8px; border-radius: 1px; transform: rotate(45deg); }
+#hist { width: 100%; height: 96px; display: block; }
+.scale { height: 6px; border-radius: 4px; background: linear-gradient(90deg, #6dffc0, #f6ff8a 55%, #ffa64d 92%, #ff3d5a 92%); margin: 4px 0 2px; }
+.scale-l { display: flex; justify-content: space-between; font: 10.5px var(--mono); color: var(--muted); }
+#home { margin-top: 4px; }
+#home .empty { border: 1px dashed var(--line); border-radius: 10px; padding: 14px; color: var(--muted); font-size: 12.5px; text-align: center; }
+#fall { width: 100%; display: block; margin-top: 4px; }
+.verdict { font-size: 13px; margin: 6px 0 0; }
+.verdict b { font-family: var(--mono); }
+.verdict .ok { color: var(--good); }
+.verdict .ko { color: var(--bad); }
+table.bom { width: 100%; border-collapse: collapse; font-size: 12px; }
+table.bom td { padding: 3px 0; border-bottom: 1px solid rgba(140, 170, 220, .08); }
+table.bom td.n { text-align: right; font-family: var(--mono); white-space: nowrap; padding-left: 8px; }
+table.bom tr.g td { color: var(--muted); font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; padding-top: 9px; border: 0; }
+table.bom tr.t td { font-weight: 700; border: 0; padding-top: 8px; }
+#status { position: absolute; z-index: 8; left: 50%; bottom: 34px; transform: translateX(-50%); padding: 10px 18px; font-size: 13.5px; display: none; white-space: nowrap; max-width: 92vw; overflow: hidden; text-overflow: ellipsis; }
+#status.on { display: block; }
+#status.err { border-color: rgba(255, 61, 90, .6); color: #ffc2cb; }
+#status .spin { display: inline-block; width: 12px; height: 12px; border: 2px solid var(--feeder); border-right-color: transparent; border-radius: 50%; margin-right: 9px; vertical-align: -2px; animation: sp 0.8s linear infinite; }
+@keyframes sp { to { transform: rotate(360deg); } }
+.co { width: 30px; height: 30px; cursor: grab; position: relative; }
+.co::before { content: ""; position: absolute; inset: 7px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 3px #ffc53d, 0 0 22px 6px rgba(255, 197, 61, .75); }
+.co::after { content: ""; position: absolute; inset: -6px; border-radius: 50%; border: 2px solid rgba(255, 197, 61, .7); animation: ring 2.4s ease-out infinite; }
+.co.fixed { cursor: default; }
+@keyframes ring { from { transform: scale(.45); opacity: 1; } to { transform: scale(1.5); opacity: 0; } }
+.co span { position: absolute; left: 50%; top: -22px; transform: translateX(-50%); font: 700 10px var(--mono); letter-spacing: .12em; color: #ffe7a8; white-space: nowrap; text-shadow: 0 1px 6px #000; }
+body.bare .panel { display: none !important; }
+body.report #controls, body.report form#search, body.report .chips { display: none; }
+@media (max-width: 860px) {
+  #left { width: calc(100% - 28px); max-height: 46%; }
+  #right { top: auto; bottom: 14px; left: 14px; right: 14px; width: auto; max-height: 40%; }
+}
+</style>
+</head>
+<body>
+<div id="map"></div>
+<canvas id="net"></canvas>
+<canvas id="fx"></canvas>
+
+<aside class="panel" id="left">
+  <div class="brand">
+    <svg width="26" height="26" viewBox="0 0 26 26"><circle cx="13" cy="13" r="3.2" fill="#fff"/><circle cx="13" cy="13" r="5.6" fill="none" stroke="#ffc53d" stroke-width="1.6"/><path d="M13 7.4V2M13 18.6V24M7.4 13H2M18.6 13H24M9 9 5 5M17 9l4-4M9 17l-4 4M17 17l4 4" stroke="#35e0ff" stroke-width="1.5" stroke-linecap="round"/></svg>
+    <b>fiberweave</b><span class="sp"></span>
+    <button id="lang" title="Language">ES</button>
+    <a href="https://github.com/juaquicar/fiberweave" target="_blank" rel="noopener">GitHub</a>
+  </div>
+  <form id="search" autocomplete="off">
+    <input id="q" data-ph="ph" placeholder="Type a town…" spellcheck="false">
+    <button class="go" id="go" data-t="design">Design</button>
+  </form>
+  <div class="chips" id="chips"></div>
+  <div class="scroll">
+    <h3 data-t="network">The network</h3>
+    <div class="kpis">
+      <div class="kpi good"><div class="v" id="k-homes">–</div><div class="l" data-t="k_homes">homes lit</div></div>
+      <div class="kpi"><div class="v" id="k-route">–</div><div class="l" data-t="k_route">of route built</div></div>
+      <div class="kpi gold"><div class="v" id="k-cab">–</div><div class="l" data-t="k_cab">cabinets · PON ports</div></div>
+      <div class="kpi cyan"><div class="v" id="k-box">–</div><div class="l" data-t="k_box">distribution boxes</div></div>
+      <div class="kpi"><div class="v" id="k-fibre">–</div><div class="l" data-t="k_fibre">of optical fibre</div></div>
+      <div class="kpi"><div class="v" id="k-cost">–</div><div class="l" data-t="k_cost">per home passed</div></div>
+    </div>
+    <div id="controls">
+      <h3 data-t="tune">Redesign it live</h3>
+      <div class="row"><label data-t="c_pon">Technology</label>
+        <select id="c-pon"><option value="gpon-b+">GPON B+</option><option value="gpon-c+">GPON C+</option><option value="xgs-n1">XGS-PON N1</option><option value="xgs-n2">XGS-PON N2</option><option value="xgs-e1">XGS-PON E1</option></select></div>
+      <div class="row"><label data-t="c_split">Splitters (cabinet × box)</label>
+        <select id="c-l1"><option>2</option><option>4</option><option selected>8</option><option>16</option><option>32</option></select>
+        <span style="color:var(--muted)">×</span>
+        <select id="c-l2"><option>4</option><option selected>8</option><option>16</option></select></div>
+      <div class="row"><label data-t="c_cost">Max. civil cost per home</label><input type="range" id="c-cost" min="500" max="12500" step="250" value="2500"><output id="o-cost"></output></div>
+      <div class="row"><label data-t="c_take">Take-up</label><input type="range" id="c-take" min="10" max="100" step="5" value="40"><output id="o-take"></output></div>
+      <p class="hint" data-t="hint_co"></p>
+    </div>
+    <div class="btns">
+      <button class="btn" id="b-play" data-t="replay">▶ Replay</button>
+      <button class="btn" id="b-auto" data-t="auto">Best central office</button>
+      <button class="btn" id="b-cut" data-t="cut">✂ Cut a cable</button>
+      <button class="btn" id="b-bom" data-t="bom">Bill of materials</button>
+      <button class="btn" id="b-json">plan.json</button>
+      <button class="btn" id="b-geo">GeoJSON</button>
+    </div>
+    <div id="cutbox"></div>
+    <div id="bom" hidden><h3 data-t="bom">Bill of materials</h3><table class="bom" id="bom-t"></table></div>
+    <div class="legend">
+      <span><i style="background:var(--feeder)"></i><span data-t="l_feeder">feeder</span></span>
+      <span><i style="background:var(--dist)"></i><span data-t="l_dist">distribution</span></span>
+      <span><i style="background:var(--drop)"></i><span data-t="l_drop">drops</span></span>
+      <span><i class="dia" style="background:var(--feeder)"></i><span data-t="l_cab">cabinet</span></span>
+      <span><i class="dot" style="background:#566586"></i><span data-t="l_excl">not worth reaching</span></span>
+    </div>
+  </div>
+</aside>
+
+<aside class="panel" id="right">
+  <h3 data-t="optical">Optical power at every home</h3>
+  <canvas id="hist"></canvas>
+  <div class="scale"></div>
+  <div class="scale-l"><span id="s-lo"></span><span data-t="s_mid">path loss</span><span id="s-hi"></span></div>
+  <p class="verdict" id="verdict"></p>
+  <h3 data-t="path">Follow the light</h3>
+  <div id="home"><div class="empty" data-t="pick">Click any home on the map to follow its light from the central office.</div></div>
+</aside>
+
+<div class="panel" id="status"></div>
+
+<script src="https://unpkg.com/maplibre-gl@5.6.0/dist/maplibre-gl.js"></script>
+<script>
+"use strict";
+const EMBED = /*__PLAN__*/null;
+const EXAMPLES = [/*__EXAMPLES__*/];
+const QS = new URLSearchParams(location.search);
+
+// ---------------------------------------------------------------- i18n
+const I18N = {
+  en: {
+    ph: "Type a town…", design: "Design", network: "The network", k_homes: "homes lit", k_route: "of route built",
+    k_cab: "cabinets · PON ports", k_box: "distribution boxes", k_fibre: "of optical fibre", k_cost: "per home passed",
+    tune: "Redesign it live", c_pon: "Technology", c_split: "Splitters (cabinet × box)", c_cost: "Max. civil cost per home",
+    c_take: "Take-up", hint_co: "<b>Drag the central office</b> on the map: the whole network redesigns as you move it.",
+    replay: "▶ Replay", cut: "✂ Cut a cable", cut_hint: "Click any cable on the map to cut it and see who goes dark.",
+    cut_res: (n, pct, b) => `<b>${n} homes dark</b>${pct} % of the network loses service from one cut. ${b} distribution boxes are downstream of it.`,
+    auto: "Best central office", bom: "Bill of materials", l_feeder: "feeder", l_dist: "distribution",
+    l_drop: "drops", l_cab: "cabinet", l_excl: "not worth reaching", optical: "Optical power at every home", s_mid: "path loss",
+    path: "Follow the light", pick: "Click any home on the map to follow its light from the central office.",
+    all_ok: n => `<span class="ok">✓ All ${n} homes</span> get a signal the receiver can read.`,
+    some_ko: (ok, ko) => `<span class="ok">✓ ${ok}</span> in budget · <span class="ko">✗ ${ko} out of budget</span>: too much loss between the central office and the home.`,
+    excluded: n => ` ${n} more are left out: reaching them costs more than the limit.`,
+    looking: "Looking for the town…", downloading: "Downloading streets and buildings from OpenStreetMap…",
+    weaving: "Designing the network…", notfound: q => `OpenStreetMap does not know a place called “${q}”.`,
+    toobig: (n, km) => `${n} covers ${km} km². That is more than a town: try a district or a smaller place.`,
+    busy: "The OpenStreetMap servers are busy. Try again in a minute, or open one of the examples.",
+    nowasm: "This is a saved report. Open the live designer to redesign it.",
+    f_olt: "OLT", f_conn: "connectors", f_feeder: "feeder", f_l1: "splitter", f_dist: "distribution", f_l2: "splitter", f_drop: "drop",
+    f_spl: "splices", f_ont: "ONT", sens: "receiver limit",
+    h_title: (u) => u > 1 ? `${u} homes in this building` : "One home",
+    h_line: (km, loss) => `<b>${km}</b> of fibre · <b>${loss} dB</b> lost on the way`,
+    h_ok: (rx, m) => `Arrives at <b>${rx} dBm</b>, <span class="ok"><b>${m} dB</b> above the receiver's limit.</span>`,
+    h_ko: (rx, m) => `Arrives at <b>${rx} dBm</b>, <span class="ko"><b>${m} dB</b> below what the receiver can read.</span>`,
+    h_via: (c, b) => `Cabinet ${c} · box ${b}`,
+    g_civil: "Civil works", g_cable: "Cable", g_passive: "Passive equipment", g_active: "Central office", g_customer: "Customer connections", total: "Total",
+    km: "km", homes: "homes",
+  },
+  es: {
+    ph: "Escribe un municipio…", design: "Diseñar", network: "La red", k_homes: "hogares iluminados", k_route: "de trazado",
+    k_cab: "armarios · puertos PON", k_box: "cajas de distribución", k_fibre: "de fibra óptica", k_cost: "por hogar pasado",
+    tune: "Rediséñala en vivo", c_pon: "Tecnología", c_split: "Splitters (armario × caja)", c_cost: "Obra civil máx. por hogar",
+    c_take: "Penetración", hint_co: "<b>Arrastra la central</b> en el mapa: toda la red se rediseña mientras la mueves.",
+    replay: "▶ Repetir", cut: "✂ Cortar un cable", cut_hint: "Haz clic en cualquier cable del mapa para cortarlo y ver quién se queda a oscuras.",
+    cut_res: (n, pct, b) => `<b>${n} hogares a oscuras</b>El ${pct} % de la red pierde servicio con un solo corte. Hay ${b} cajas de distribución aguas abajo.`,
+    auto: "Mejor central", bom: "Presupuesto de materiales", l_feeder: "alimentación", l_dist: "distribución",
+    l_drop: "acometidas", l_cab: "armario", l_excl: "no compensa llegar", optical: "Potencia óptica en cada hogar", s_mid: "pérdida del enlace",
+    path: "Sigue la luz", pick: "Haz clic en cualquier hogar del mapa para seguir su luz desde la central.",
+    all_ok: n => `<span class="ok">✓ Los ${n} hogares</span> reciben una señal que el receptor puede leer.`,
+    some_ko: (ok, ko) => `<span class="ok">✓ ${ok}</span> dentro de presupuesto · <span class="ko">✗ ${ko} fuera</span>: demasiada pérdida entre la central y el hogar.`,
+    excluded: n => ` Otros ${n} se quedan fuera: llegar a ellos cuesta más que el límite.`,
+    looking: "Buscando el municipio…", downloading: "Descargando calles y edificios de OpenStreetMap…",
+    weaving: "Diseñando la red…", notfound: q => `OpenStreetMap no conoce ningún sitio llamado «${q}».`,
+    toobig: (n, km) => `${n} ocupa ${km} km². Eso es más que un municipio: prueba con un barrio o un sitio más pequeño.`,
+    busy: "Los servidores de OpenStreetMap están ocupados. Prueba en un minuto o abre uno de los ejemplos.",
+    nowasm: "Esto es un informe guardado. Abre el diseñador en vivo para rediseñarlo.",
+    f_olt: "OLT", f_conn: "conectores", f_feeder: "alimentación", f_l1: "splitter", f_dist: "distribución", f_l2: "splitter", f_drop: "acometida",
+    f_spl: "empalmes", f_ont: "ONT", sens: "límite del receptor",
+    h_title: (u) => u > 1 ? `${u} hogares en este edificio` : "Un hogar",
+    h_line: (km, loss) => `<b>${km}</b> de fibra · <b>${loss} dB</b> perdidos por el camino`,
+    h_ok: (rx, m) => `Llega con <b>${rx} dBm</b>, <span class="ok"><b>${m} dB</b> por encima del límite del receptor.</span>`,
+    h_ko: (rx, m) => `Llega con <b>${rx} dBm</b>, <span class="ko"><b>${m} dB</b> por debajo de lo que el receptor puede leer.</span>`,
+    h_via: (c, b) => `Armario ${c} · caja ${b}`,
+    g_civil: "Obra civil", g_cable: "Cable", g_passive: "Equipos pasivos", g_active: "Central", g_customer: "Altas de cliente", total: "Total",
+    km: "km", homes: "hogares",
+  },
+};
+const BOM_ES = [
+  [/^Route along major road/, "Trazado por carretera principal"], [/^Route along street/, "Trazado por calle"],
+  [/^Route along service road/, "Trazado por vía de servicio"], [/^Route along footpath/, "Trazado por camino peatonal"],
+  [/^Route along track/, "Trazado por pista"], [/^Feeder cable, (\d+) fibres/, "Cable de alimentación, $1 fibras"],
+  [/^Distribution cable, (\d+) fibres/, "Cable de distribución, $1 fibras"], [/^Street cabinet \((\d+) splitter slots\)/, "Armario de calle ($1 splitters)"],
+  [/^Splitter (1:\d+) \(first stage\)/, "Splitter $1 (primer nivel)"], [/^Distribution box with (1:\d+) splitter/, "Caja de distribución con splitter $1"],
+  [/^Splice closure/, "Caja de empalme"], [/^Fusion splice/, "Empalme por fusión"], [/^OLT chassis/, "Chasis OLT"],
+  [/^OLT line card, (\d+) PON ports/, "Tarjeta OLT, $1 puertos PON"], [/^(.*) OLT optic/, "Óptica OLT $1"], [/^Drop cable/, "Cable de acometida"],
+  [/^ONT/, "ONT"], [/^Home installation/, "Instalación en el hogar"],
+];
+let LANG = QS.get("lang") || (navigator.language || "en").slice(0, 2);
+if (!I18N[LANG]) LANG = "en";
+const T = (k, ...a) => { const v = I18N[LANG][k]; return typeof v === "function" ? v(...a) : v; };
+const fmt = (v, d = 0) => v.toLocaleString(LANG === "es" ? "es-ES" : "en-US", { minimumFractionDigits: d, maximumFractionDigits: d, useGrouping: "always" });
+const $ = (id) => document.getElementById(id);
+
+// ---------------------------------------------------------------- state
+const WASM_URL = QS.get("wasm") || "fiberweave.wasm";
+let W = null, plan = null, G = null, selected = -1, pulses = [], busy = false;
+const cfg = { co: null, pon: "gpon-b+", split_l1: 8, split_l2: 8, take_rate: 0.4, max_route_cost_per_home: 2500 };
+const anim = { on: false, t0: 0, dur: 9000, D: Infinity };
+const cut = { mode: false, node: -1, down: null };
+let netDirty = true;
+if (EMBED) document.body.classList.add("report");
+if (QS.get("ui") === "0") document.body.classList.add("bare");
+
+// ---------------------------------------------------------------- map
+const map = new maplibregl.Map({
+  container: "map", style: "https://tiles.openfreemap.org/styles/dark", center: [-3.48, 36.92], zoom: 12.5,
+  dragRotate: false, pitchWithRotate: false, touchPitch: false, attributionControl: { compact: true }, maxPitch: 0,
+  fadeDuration: 0,
+});
+map.touchZoomRotate.disableRotation();
+window.__map = map;
+const coEl = document.createElement("div");
+coEl.className = "co" + (EMBED ? " fixed" : "");
+coEl.innerHTML = "<span>OLT</span>";
+const coMarker = new maplibregl.Marker({ element: coEl, draggable: !EMBED });
+
+const MX = (lon) => (lon + 180) / 360;
+const MY = (lat) => (1 - Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360)) / Math.PI) / 2;
+let AF = { ax: 1, bx: 0, ay: 1, by: 0, k: 1 };
+function affine() {
+  const b = plan.bbox, p0 = map.project([b[0], b[3]]), p1 = map.project([b[2], b[1]]);
+  const x0 = MX(b[0]), x1 = MX(b[2]), y0 = MY(b[3]), y1 = MY(b[1]);
+  const ax = (p1.x - p0.x) / (x1 - x0 || 1e-9), ay = (p1.y - p0.y) / (y1 - y0 || 1e-9);
+  AF = { ax, bx: p0.x - ax * x0, ay, by: p0.y - ay * y0, k: Math.min(2.4, Math.max(0.42, Math.pow(2, (map.getZoom() - 15.2) * 0.62))) };
+}
+
+// ---------------------------------------------------------------- wasm
+async function initWasm() {
+  if (EMBED) return;
+  try {
+    const res = await fetch(WASM_URL);
+    if (!res.ok) throw new Error(res.status);
+    W = (await WebAssembly.instantiate(await res.arrayBuffer(), {})).instance.exports;
+  } catch (e) { W = null; console.warn("wasm unavailable", e); }
+}
+function wput(bytes) { const p = W.fw_alloc(bytes.length); new Uint8Array(W.memory.buffer, p, bytes.length).set(bytes); return p; }
+function wout() { return new TextDecoder().decode(new Uint8Array(W.memory.buffer, W.fw_out_ptr(), W.fw_out_len())); }
+function wLoad(bytes, name) {
+  const nb = new TextEncoder().encode(name), p = wput(bytes), n = wput(nb);
+  const ok = W.fw_load(p, bytes.length, n, nb.length);
+  W.fw_free(p, bytes.length); W.fw_free(n, nb.length);
+  if (!ok) throw new Error(wout());
+}
+function wDesign(what = 0) {
+  const b = new TextEncoder().encode(JSON.stringify(cfg)), p = wput(b);
+  const ok = W.fw_design(p, b.length, what);
+  W.fw_free(p, b.length);
+  const out = wout();
+  if (!ok) throw new Error(out);
+  return out;
+}
+
+// ---------------------------------------------------------------- plan -> geometry
+const HOME_COLORS = ["#ff3d5a", "#ff8f45", "#ffb24d", "#ffd35a", "#f6f77e", "#d5ff8f", "#aaffa0", "#8affb0", "#6dffc0"];
+function setPlan(p, { animate = true, fit = true } = {}) {
+  const keep = selected >= 0 && plan ? [plan.homes.lon[selected], plan.homes.lat[selected]] : null;
+  plan = p;
+  const t = p.tree, n = t.lon.length, h = p.homes, m = h.lon.length;
+  const g = G = { n, m, x: new Float64Array(n), y: new Float64Array(n), hx: new Float64Array(m), hy: new Float64Array(m) };
+  for (let i = 0; i < n; i++) { g.x[i] = MX(t.lon[i]); g.y[i] = MY(t.lat[i]); }
+  for (let i = 0; i < m; i++) { g.hx[i] = MX(h.lon[i]); g.hy[i] = MY(h.lat[i]); }
+  g.ex = Float64Array.from(p.excluded.lon, MX); g.ey = Float64Array.from(p.excluded.lat, MY);
+  // edges grouped by tier and width so each group is one canvas path
+  const groups = new Map();
+  for (let v = 1; v < n; v++) {
+    const f = t.feeder[v], d = t.distribution[v];
+    const tier = f > 0 ? 2 : d > 0 ? 1 : 0;
+    const w = tier === 2 ? 1.7 + Math.log2(f) * 0.62 : tier === 1 ? 1.05 + Math.log2(d) * 0.42 : 0.7;
+    const key = tier * 100 + Math.round(w * 3);
+    if (!groups.has(key)) groups.set(key, { tier, w: Math.round(w * 3) / 3, idx: [] });
+    groups.get(key).idx.push(v);
+  }
+  g.groups = [...groups.entries()].sort((a, b) => a[0] - b[0]).map((e) => e[1]);
+  // when does each home light up, and what colour
+  const limit = p.optics.pon.budget_max - p.optics.margin_db;
+  g.reveal = new Float32Array(m); g.col = new Uint8Array(m);
+  for (let i = 0; i < m; i++) {
+    g.reveal[i] = t.depth[h.node[i]] + h.drop_m[i];
+    const margin = limit - h.loss_up[i];
+    g.col[i] = h.status[i] !== 0 ? 0 : Math.max(1, Math.min(8, 1 + Math.floor(margin / 6 * 8)));
+  }
+  g.maxDepth = 0; for (let i = 0; i < n; i++) g.maxDepth = Math.max(g.maxDepth, t.depth[i]);
+  for (let i = 0; i < m; i++) g.maxDepth = Math.max(g.maxDepth, g.reveal[i]);
+  // cumulative counters for the build animation
+  const hs = [...g.reveal.keys()].sort((a, b) => g.reveal[a] - g.reveal[b]);
+  g.hDepth = Float32Array.from(hs, (i) => g.reveal[i]);
+  g.hCum = new Float64Array(m); let acc = 0; hs.forEach((i, k) => { acc += h.units[i]; g.hCum[k] = acc; });
+  const es = []; for (let v = 1; v < n; v++) es.push(v);
+  es.sort((a, b) => t.depth[a] - t.depth[b]);
+  g.eDepth = Float32Array.from(es, (v) => t.depth[v]);
+  g.eCum = new Float64Array(es.length); acc = 0; es.forEach((v, k) => { acc += t.depth[v] - t.depth[t.parent[v]]; g.eCum[k] = acc; });
+  g.boxNode = p.boxes.node; g.cabNode = p.cabinets.node;
+
+  coMarker.setLngLat([p.co.lon, p.co.lat]).addTo(map);
+  selected = -1;
+  if (keep) for (let i = 0; i < m; i++) if (h.lon[i] === keep[0] && h.lat[i] === keep[1]) { selected = i; break; }
+  pulses = []; cut.node = -1; cut.down = null; renderCut();
+  renderStatic();
+  renderHome();
+  if (fit) fitPlan(animate ? 0 : 600);
+  if (animate) play(); else { anim.on = false; anim.D = Infinity; kpis(1); }
+  netDirty = true;
+}
+function fitPlan(duration = 0) {
+  // frame where the homes are, not the far end of the longest rural branch
+  const h = plan.homes, qs = (arr) => { const a = Float64Array.from(arr).sort(), n = a.length - 1; return [a[Math.round(n * 0.03)], a[Math.round(n * 0.97)]]; };
+  const [w, e] = qs(h.lon), [s, n] = qs(h.lat), px = (e - w) * 0.12 + 2e-4, py = (n - s) * 0.12 + 2e-4;
+  const b = [Math.min(w - px, plan.co.lon), Math.min(s - py, plan.co.lat), Math.max(e + px, plan.co.lon), Math.max(n + py, plan.co.lat)];
+  const bare = document.body.classList.contains("bare"), wide = innerWidth > 860;
+  const pad = bare ? 60 : wide ? { top: 50, bottom: 50, left: 374, right: 392 } : { top: 300, bottom: 280, left: 30, right: 30 };
+  map.fitBounds([[b[0], b[1]], [b[2], b[3]]], { padding: pad, duration, maxZoom: 17 });
+}
+function upper(arr, v) { let lo = 0, hi = arr.length; while (lo < hi) { const mid = (lo + hi) >> 1; if (arr[mid] <= v) lo = mid + 1; else hi = mid; } return lo; }
+
+// ---------------------------------------------------------------- panels
+function kpis(frac) {
+  const s = plan.stats, g = G;
+  let homes = s.homes, route = s.route_m;
+  if (frac < 1) {
+    const hi = upper(g.hDepth, anim.D), ei = upper(g.eDepth, anim.D);
+    homes = hi ? g.hCum[hi - 1] : 0; route = ei ? g.eCum[ei - 1] : 0;
+  }
+  const late = (v) => frac < 1 ? Math.round(v * Math.min(1, route / Math.max(1, s.route_m))) : v;
+  $("k-homes").textContent = fmt(homes);
+  $("k-route").innerHTML = fmt(route / 1000, 1) + "<small>km</small>";
+  $("k-cab").innerHTML = fmt(late(s.cabinets)) + "<small>· " + fmt(late(s.pon_ports)) + "</small>";
+  $("k-box").textContent = fmt(late(s.boxes));
+  $("k-fibre").innerHTML = fmt(late(s.fibre_km)) + "<small>km</small>";
+  $("k-cost").textContent = frac < 1 ? "…" : money(s.cost_per_home_passed);
+}
+function money(v) {
+  const c = plan.stats.currency, sym = { EUR: "€", USD: "$", GBP: "£" }[c];
+  const n = v >= 1e6 ? fmt(v / 1e6, 2) + " M" : fmt(v);
+  return sym ? (LANG === "es" ? n + " " + sym : sym + n) : n + " " + c;
+}
+function renderStatic() {
+  const s = plan.stats, o = plan.optics, h = plan.homes;
+  const limit = o.pon.budget_max - o.margin_db;
+  // histogram of path loss
+  const cv = $("hist"), dpr = Math.min(2, devicePixelRatio || 1), cw = cv.clientWidth || 316, ch = 96;
+  cv.width = cw * dpr; cv.height = ch * dpr;
+  const c = cv.getContext("2d"); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, cw, ch);
+  const lo = Math.floor(Math.min(s.loss_min_db, limit - 6.5)), hi = Math.ceil(Math.max(s.loss_max_db + 0.5, limit + 1.5));
+  const step = 0.25, nb = Math.round((hi - lo) / step), bins = new Float64Array(nb);
+  for (let i = 0; i < h.loss_up.length; i++) bins[Math.min(nb - 1, Math.max(0, Math.floor((h.loss_up[i] - lo) / step)))] += h.units[i];
+  const peak = Math.max(...bins, 1), bw = cw / nb;
+  for (let i = 0; i < nb; i++) {
+    if (!bins[i]) continue;
+    const mid = lo + (i + 0.5) * step, margin = limit - mid;
+    c.fillStyle = margin < 0 ? HOME_COLORS[0] : HOME_COLORS[Math.max(1, Math.min(8, 1 + Math.floor(margin / 6 * 8)))];
+    const bh = Math.max(2, Math.sqrt(bins[i] / peak) * (ch - 16));
+    c.fillRect(i * bw + 0.5, ch - bh, Math.max(1, bw - 1), bh);
+  }
+  const lx = (limit - lo) / (hi - lo) * cw;
+  c.strokeStyle = "#ff3d5a"; c.setLineDash([4, 3]); c.lineWidth = 1.2; c.beginPath(); c.moveTo(lx, 0); c.lineTo(lx, ch); c.stroke(); c.setLineDash([]);
+  c.fillStyle = "#ff8a9a"; c.font = "10px JetBrains Mono, monospace"; c.textAlign = "right";
+  c.fillText(fmt(limit, 1) + " dB " + T("sens"), lx - 5, 10);
+  $("s-lo").textContent = fmt(lo) + " dB"; $("s-hi").textContent = fmt(hi) + " dB";
+  document.querySelector(".scale").style.background = (() => {
+    const pct = (limit - lo) / (hi - lo) * 100, p6 = Math.max(0, (limit - 6 - lo) / (hi - lo) * 100);
+    return `linear-gradient(90deg, #6dffc0 ${p6}%, #f6f77e ${(p6 + pct) / 2}%, #ff8f45 ${pct}%, #ff3d5a ${pct}%)`;
+  })();
+  const ko = s.homes_weak + s.homes_hot;
+  $("verdict").innerHTML = (ko ? T("some_ko", fmt(s.homes_ok), fmt(ko)) : T("all_ok", fmt(s.homes))) + (s.homes_excluded ? T("excluded", fmt(s.homes_excluded)) : "");
+  // bill of materials
+  let html = "", group = "";
+  for (const l of plan.bom) {
+    if (l.group !== group) { group = l.group; html += `<tr class="g"><td colspan="3">${T("g_" + group)}</td></tr>`; }
+    let item = l.item;
+    if (LANG === "es") for (const [re, to] of BOM_ES) if (re.test(item)) { item = item.replace(re, to); break; }
+    html += `<tr><td>${item}</td><td class="n">${fmt(l.qty)} ${l.unit === "pc" ? (LANG === "es" ? "ud" : "pc") : l.unit}</td><td class="n">${money(l.total)}</td></tr>`;
+  }
+  html += `<tr class="t"><td>${T("total")}</td><td></td><td class="n">${money(s.cost_total)}</td></tr>`;
+  $("bom-t").innerHTML = html;
+  $("o-cost").textContent = cfg.max_route_cost_per_home >= 12500 ? "∞" : money(cfg.max_route_cost_per_home);
+  $("o-take").textContent = Math.round(cfg.take_rate * 100) + " %";
+}
+
+/** The light path of one home: stations from the OLT down to the ONT. */
+function homePath(i) {
+  const t = plan.tree, h = plan.homes, o = plan.optics, box = h.box[i], cab = plan.boxes.cabinet[box];
+  const boxNode = plan.boxes.node[box], cabNode = plan.cabinets.node[cab];
+  const feederM = t.depth[cabNode], distM = t.depth[boxNode] - feederM, dropM = h.drop_m[i];
+  const att = o.pon.att_down / 1000;
+  const steps = [
+    { k: "f_conn", db: o.connectors * o.connector_db, note: o.connectors + " × " + fmt(o.connector_db, 1) },
+    { k: "f_feeder", db: feederM * att, note: fmt(feederM / 1000, 2) + " km", c: "#ffc53d" },
+    { k: "f_l1", db: o.l1_db, note: "1:" + o.split_l1, c: "#ffc53d" },
+    { k: "f_dist", db: distM * att, note: fmt(distM / 1000, 2) + " km", c: "#35e0ff" },
+    { k: "f_l2", db: o.l2_db, note: "1:" + o.split_l2, c: "#35e0ff" },
+    { k: "f_drop", db: dropM * att, note: fmt(dropM) + " m", c: "#9db8ff" },
+    { k: "f_spl", db: h.splices[i] * o.splice_db, note: h.splices[i] + " × " + fmt(o.splice_db, 1) },
+  ];
+  return { box, cab, boxNode, cabNode, steps, tx: o.pon.olt_tx_min, rx: h.rx_dbm[i], sens: o.pon.ont_sens };
+}
+function renderHome() {
+  const el = $("home");
+  if (selected < 0 || !plan) { el.innerHTML = `<div class="empty">${T("pick")}</div>`; return; }
+  const h = plan.homes, i = selected, p = homePath(i), o = plan.optics;
+  // waterfall: power falling from the OLT launch level to the ONT
+  const Wd = 316, Hd = 206, padL = 30, padR = 8, top = 18, bot = 62;
+  const hi = Math.ceil(p.tx + 1), lo = Math.floor(Math.min(p.sens, p.rx) - 2);
+  const Y = (v) => top + (hi - v) / (hi - lo) * (Hd - top - bot);
+  const n = p.steps.length, lead = 44, sw = (Wd - padL - padR - lead - 6) / n;
+  let svg = `<svg id="fall" viewBox="0 0 ${Wd} ${Hd}" font-family="JetBrains Mono, monospace" font-size="9">`;
+  for (let v = Math.ceil(lo / 5) * 5; v <= hi; v += 5) svg += `<line x1="${padL}" x2="${Wd - padR}" y1="${Y(v)}" y2="${Y(v)}" stroke="rgba(140,170,220,.12)"/><text x="${padL - 5}" y="${Y(v) + 3}" fill="#8a9abb" text-anchor="end">${v}</text>`;
+  svg += `<text x="2" y="9" fill="#8a9abb">dBm</text>`;
+  svg += `<rect x="${padL}" y="${Y(p.sens)}" width="${Wd - padL - padR}" height="${Y(lo) - Y(p.sens)}" fill="rgba(255,61,90,.13)"/>`;
+  svg += `<line x1="${padL}" x2="${Wd - padR}" y1="${Y(p.sens)}" y2="${Y(p.sens)}" stroke="#ff3d5a" stroke-dasharray="4 3"/><text x="${Wd - padR - 2}" y="${Y(p.sens) + 11}" fill="#ff8a9a" text-anchor="end">${T("sens")} ${fmt(p.sens)} dBm</text>`;
+  let level = p.tx, x = padL + lead, d = `M${padL},${Y(level)} L${x},${Y(level)}`;
+  p.steps.forEach((s, k) => {
+    const nx = x + sw, next = level - s.db, col = s.c || "#c9d6f2";
+    svg += `<rect x="${x + 2}" y="${Y(level)}" width="${sw - 4}" height="${Math.max(1.5, Y(next) - Y(level))}" fill="${col}" opacity=".9" rx="1.5"/>`;
+    svg += `<text transform="translate(${x + sw / 2 - 2},${Hd - bot + 10}) rotate(52)" fill="${col}">${T(s.k)}</text>`;
+    if (s.db >= 0.5) svg += `<text x="${x + sw / 2}" y="${Y(level) - 3}" fill="#eaf1ff" text-anchor="middle">−${fmt(s.db, 1)}</text>`;
+    d += ` L${x},${Y(next)} L${nx},${Y(next)}`; level = next; x = nx;
+  });
+  svg += `<path d="${d}" fill="none" stroke="rgba(255,255,255,.55)" stroke-width="1"/>`;
+  const ok = h.status[i] === 0;
+  svg += `<circle cx="${padL}" cy="${Y(p.tx)}" r="3.5" fill="#fff"/><circle cx="${x}" cy="${Y(level)}" r="4.5" fill="${ok ? "#6dffc0" : "#ff3d5a"}"/>`;
+  svg += `<text x="${padL + 3}" y="${Y(p.tx) - 6}" fill="#fff">OLT ${p.tx > 0 ? "+" : ""}${fmt(p.tx, 1)}</text>`;
+  svg += `<text x="${x + 6}" y="${Y(level) + 15}" fill="${ok ? "#6dffc0" : "#ff3d5a"}" text-anchor="end" font-weight="700" font-size="10">${fmt(p.rx, 1)} dBm</text></svg>`;
+  const margin = p.rx - p.sens;
+  el.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:baseline"><b>${T("h_title", h.units[i])}</b><span style="font:11px var(--mono);color:var(--muted)">${T("h_via", p.cab + 1, p.box + 1)}</span></div>
+    <p class="verdict" style="margin-top:3px">${T("h_line", h.len_m[i] >= 1000 ? fmt(h.len_m[i] / 1000, 2) + " km" : fmt(h.len_m[i]) + " m", fmt(h.loss_down[i], 1))}</p>${svg}
+    <p class="verdict">${ok && margin >= 0 ? T("h_ok", fmt(p.rx, 1), fmt(margin, 1)) : T("h_ko", fmt(p.rx, 1), fmt(Math.abs(Math.min(margin, (o.pon.budget_max - o.margin_db) - h.loss_up[i])), 1))}</p>`;
+}
+
+// ---------------------------------------------------------------- drawing
+const net = $("net"), fx = $("fx"), nctx = net.getContext("2d"), fctx = fx.getContext("2d");
+let DPR = 1, CW = 0, CH = 0;
+function resize() {
+  DPR = Math.min(2, devicePixelRatio || 1); CW = innerWidth; CH = innerHeight;
+  for (const c of [net, fx]) { c.width = CW * DPR; c.height = CH * DPR; }
+  netDirty = true;
+}
+addEventListener("resize", resize); resize();
+const TIER = [
+  { col: "157,184,255", a: 0.5, glow: 0 },
+  { col: "53,224,255", a: 0.95, glow: 0.2, halo: 2.5 },
+  { col: "255,197,61", a: 1, glow: 0.22, halo: 4.2 },
+];
+const DOT_PAD = 1.5, dots = [];
+/** A home marker as a sprite; the failing colour gets a red halo. */
+function homeDot(col) {
+  if (dots[col]) return dots[col];
+  const size = 48, cv = document.createElement("canvas"); cv.width = cv.height = size;
+  const c = cv.getContext("2d"), m = size / 2, r = m / DOT_PAD;
+  if (col === 0) { c.beginPath(); c.arc(m, m, r * 1.42, 0, 6.3); c.fillStyle = "rgba(255,61,90,.4)"; c.fill(); }
+  c.beginPath(); c.arc(m, m, r, 0, 6.3); c.fillStyle = HOME_COLORS[col]; c.globalAlpha = 0.93; c.fill();
+  return dots[col] = cv;
+}
+function drawNet() {
+  const c = nctx, g = G, t = plan.tree, h = plan.homes, D = anim.D;
+  c.setTransform(DPR, 0, 0, DPR, 0, 0); c.clearRect(0, 0, CW, CH);
+  affine();
+  const { ax, bx, ay, by, k } = AF, fronts = [];
+  c.lineCap = "round"; c.lineJoin = "round";
+  // drops from the street to each building
+  c.beginPath();
+  for (let i = 0; i < g.m; i++) {
+    if (g.reveal[i] > D) continue;
+    const n = h.node[i], x0 = ax * g.x[n] + bx, y0 = ay * g.y[n] + by;
+    if (cut.down && cut.down[n]) continue;
+    if (x0 < -60 || y0 < -60 || x0 > CW + 60 || y0 > CH + 60) continue;
+    c.moveTo(x0, y0); c.lineTo(ax * g.hx[i] + bx, ay * g.hy[i] + by);
+  }
+  c.strokeStyle = "rgba(157,184,255,.34)"; c.lineWidth = Math.max(0.5, 0.7 * k); c.stroke();
+  for (const grp of g.groups) {
+    const st = TIER[grp.tier];
+    c.beginPath();
+    for (const v of grp.idx) {
+      const p = t.parent[v], pd = t.depth[p];
+      if (pd >= D || (cut.down && cut.down[v])) continue;
+      const x0 = ax * g.x[p] + bx, y0 = ay * g.y[p] + by;
+      let x1 = ax * g.x[v] + bx, y1 = ay * g.y[v] + by;
+      if ((x0 < 0 && x1 < 0) || (y0 < 0 && y1 < 0) || (x0 > CW && x1 > CW) || (y0 > CH && y1 > CH)) continue;
+      if (t.depth[v] > D) {
+        const f = (D - pd) / (t.depth[v] - pd);
+        x1 = x0 + (x1 - x0) * f; y1 = y0 + (y1 - y0) * f;
+        fronts.push(x1, y1, grp.tier);
+      }
+      c.moveTo(x0, y0); c.lineTo(x1, y1);
+    }
+    if (st.glow) {
+      c.globalCompositeOperation = "lighter";
+      c.strokeStyle = `rgba(${st.col},${st.glow})`; c.lineWidth = grp.w * k * st.halo; c.stroke();
+      c.globalCompositeOperation = "source-over";
+    }
+    c.strokeStyle = `rgba(${st.col},${st.a})`; c.lineWidth = Math.max(0.6, grp.w * k); c.stroke();
+  }
+  // everything downstream of a cut goes dark
+  if (cut.down) {
+    c.beginPath();
+    for (let v = 1; v < g.n; v++) {
+      if (!cut.down[v]) continue;
+      const p = t.parent[v];
+      c.moveTo(ax * g.x[p] + bx, ay * g.y[p] + by); c.lineTo(ax * g.x[v] + bx, ay * g.y[v] + by);
+    }
+    c.strokeStyle = "rgba(255,61,90,.34)"; c.lineWidth = Math.max(0.8, 1.2 * k); c.setLineDash([3 * k + 2, 3 * k + 2]); c.stroke(); c.setLineDash([]);
+    c.beginPath();
+    for (let i = 0; i < g.m; i++) {
+      if (!cut.down[h.node[i]]) continue;
+      const x = ax * g.hx[i] + bx, y = ay * g.hy[i] + by, r = (1.5 + Math.sqrt(h.units[i]) * 0.62) * k;
+      c.moveTo(x + r, y); c.arc(x, y, r, 0, 6.3);
+    }
+    c.fillStyle = "rgba(70,34,48,.95)"; c.fill(); c.strokeStyle = "rgba(255,61,90,.5)"; c.lineWidth = 1; c.stroke();
+    const v = cut.node, p = t.parent[v];
+    const x = ax * (g.x[v] + g.x[p]) / 2 + bx, y = ay * (g.y[v] + g.y[p]) / 2 + by, r = 9;
+    c.beginPath(); c.arc(x, y, r + 5, 0, 6.3); c.fillStyle = "rgba(5,8,15,.9)"; c.fill();
+    c.beginPath(); c.moveTo(x - r, y - r); c.lineTo(x + r, y + r); c.moveTo(x + r, y - r); c.lineTo(x - r, y + r);
+    c.strokeStyle = "#ff3d5a"; c.lineWidth = 3.5; c.lineCap = "round"; c.stroke();
+  }
+  // buildings the design decided not to reach
+  if (g.ex.length && D === Infinity) {
+    c.beginPath();
+    for (let i = 0; i < g.ex.length; i++) { const x = ax * g.ex[i] + bx, y = ay * g.ey[i] + by; c.moveTo(x + 2.2 * k, y); c.arc(x, y, 2.2 * k, 0, 6.3); }
+    c.fillStyle = "rgba(86,101,134,.75)"; c.fill();
+  }
+  // homes, coloured by the optical power they receive. Stamping a
+  // pre-rendered dot is far cheaper than tracing thousands of arcs.
+  for (let col = 8; col >= 0; col--) {
+    const dot = homeDot(col);
+    for (let i = 0; i < g.m; i++) {
+      if (g.col[i] !== col || g.reveal[i] > D || (cut.down && cut.down[h.node[i]])) continue;
+      const x = ax * g.hx[i] + bx, y = ay * g.hy[i] + by;
+      if (x < -10 || y < -10 || x > CW + 10 || y > CH + 10) continue;
+      const r = (1.5 + Math.sqrt(h.units[i]) * 0.62) * k * DOT_PAD;
+      c.drawImage(dot, x - r, y - r, r * 2, r * 2);
+    }
+  }
+  // boxes and cabinets
+  if (map.getZoom() >= 15.3) {
+    c.fillStyle = "#eaf1ff"; const s = 2.1 * k;
+    for (let i = 0; i < g.boxNode.length; i++) {
+      const n = g.boxNode[i]; if (t.depth[n] > D) continue;
+      const x = ax * g.x[n] + bx, y = ay * g.y[n] + by;
+      if (x < 0 || y < 0 || x > CW || y > CH) continue;
+      c.fillRect(x - s, y - s, s * 2, s * 2);
+    }
+  }
+  for (let i = 0; i < g.cabNode.length; i++) {
+    const n = g.cabNode[i]; if (t.depth[n] > D || n === 0) continue;
+    const x = ax * g.x[n] + bx, y = ay * g.y[n] + by, s = Math.max(4.2, 6.4 * k);
+    c.beginPath(); c.moveTo(x, y - s); c.lineTo(x + s, y); c.lineTo(x, y + s); c.lineTo(x - s, y); c.closePath();
+    c.fillStyle = "#ffc53d"; c.shadowColor = "rgba(255,197,61,.9)"; c.shadowBlur = 12; c.fill(); c.shadowBlur = 0;
+    c.strokeStyle = "#1c1300"; c.lineWidth = 1.2; c.stroke();
+  }
+  // the growing tips of the network
+  if (fronts.length) {
+    c.globalCompositeOperation = "lighter";
+    for (let i = 0; i < fronts.length; i += 3) {
+      const r = (fronts[i + 2] === 2 ? 7 : fronts[i + 2] === 1 ? 5 : 3) * Math.max(0.8, k);
+      const gr = c.createRadialGradient(fronts[i], fronts[i + 1], 0, fronts[i], fronts[i + 1], r);
+      gr.addColorStop(0, "rgba(255,255,255,.95)"); gr.addColorStop(0.35, `rgba(${TIER[fronts[i + 2]].col},.55)`); gr.addColorStop(1, "rgba(0,0,0,0)");
+      c.fillStyle = gr; c.beginPath(); c.arc(fronts[i], fronts[i + 1], r, 0, 6.3); c.fill();
+    }
+    c.globalCompositeOperation = "source-over";
+  }
+}
+/** Nodes from the central office down to a home's street node. */
+function chain(i) {
+  const t = plan.tree, out = [];
+  for (let v = plan.homes.node[i]; v >= 0; v = t.parent[v]) out.push(v);
+  return out.reverse();
+}
+function spawnPulse(now, i) {
+  const t = plan.tree, nodes = chain(i), total = G.reveal[i];
+  pulses.push({ i, nodes, total, t0: now, dur: 1500 + Math.min(3800, total * 1.5), k: 0 });
+}
+function pulseXY(p, s) {
+  const t = plan.tree, g = G, nd = p.nodes, { ax, bx, ay, by } = AF;
+  while (p.k < nd.length - 1 && t.depth[nd[p.k + 1]] < s) p.k++;
+  const a = nd[p.k];
+  if (p.k >= nd.length - 1) {
+    const da = t.depth[a], f = Math.min(1, (s - da) / Math.max(1e-3, p.total - da));
+    return [ax * (g.x[a] + (g.hx[p.i] - g.x[a]) * f) + bx, ay * (g.y[a] + (g.hy[p.i] - g.y[a]) * f) + by];
+  }
+  const b = nd[p.k + 1], da = t.depth[a], f = Math.max(0, (s - da) / Math.max(1e-3, t.depth[b] - da));
+  return [ax * (g.x[a] + (g.x[b] - g.x[a]) * f) + bx, ay * (g.y[a] + (g.y[b] - g.y[a]) * f) + by];
+}
+function drawFx(now) {
+  const c = fctx, g = G, t = plan.tree, { ax, bx, ay, by, k } = AF;
+  c.setTransform(DPR, 0, 0, DPR, 0, 0); c.clearRect(0, 0, CW, CH);
+  // light path of the selected home
+  if (selected >= 0) {
+    const p = homePath(selected), nodes = chain(selected), i = selected;
+    const seg = (from, to, col, w) => {
+      c.beginPath(); let first = true;
+      for (const v of nodes) {
+        const d = t.depth[v]; if (d < from - 0.01 || d > to + 0.01) continue;
+        const x = ax * g.x[v] + bx, y = ay * g.y[v] + by; first ? c.moveTo(x, y) : c.lineTo(x, y); first = false;
+      }
+      if (col === "#9db8ff") c.lineTo(ax * g.hx[i] + bx, ay * g.hy[i] + by);
+      c.lineCap = "round"; c.lineJoin = "round";
+      c.globalCompositeOperation = "lighter"; c.strokeStyle = col; c.globalAlpha = 0.3; c.lineWidth = w * 3.4; c.stroke();
+      c.globalCompositeOperation = "source-over"; c.globalAlpha = 1; c.strokeStyle = "#fff"; c.lineWidth = w + 2; c.stroke();
+      c.strokeStyle = col; c.lineWidth = w; c.stroke();
+    };
+    const dc = t.depth[p.cabNode], db = t.depth[p.boxNode];
+    seg(db, Infinity, "#9db8ff", 2.2); seg(dc, db, "#35e0ff", 3.2); seg(0, dc, "#ffc53d", 4.2);
+    const mark = (n, label, col) => {
+      const x = ax * g.x[n] + bx, y = ay * g.y[n] + by;
+      c.font = "600 11px JetBrains Mono, monospace"; const tw = c.measureText(label).width;
+      c.fillStyle = "rgba(5,8,15,.9)"; c.fillRect(x + 9, y - 19, tw + 10, 17); c.fillStyle = col; c.fillText(label, x + 14, y - 7);
+      c.beginPath(); c.arc(x, y, 5, 0, 6.3); c.fillStyle = col; c.fill(); c.strokeStyle = "#05080f"; c.lineWidth = 2; c.stroke();
+    };
+    if (p.cabNode !== 0) mark(p.cabNode, `1:${plan.optics.split_l1}  −${fmt(plan.optics.l1_db, 1)} dB`, "#ffc53d");
+    mark(p.boxNode, `1:${plan.optics.split_l2}  −${fmt(plan.optics.l2_db, 1)} dB`, "#35e0ff");
+    const hx = ax * g.hx[i] + bx, hy = ay * g.hy[i] + by, pulse = 9 + Math.sin(now / 260) * 2.5;
+    c.beginPath(); c.arc(hx, hy, pulse, 0, 6.3); c.strokeStyle = "#fff"; c.lineWidth = 2; c.stroke();
+    const label = `${fmt(plan.homes.rx_dbm[i], 1)} dBm`;
+    c.font = "700 12px JetBrains Mono, monospace"; const tw = c.measureText(label).width;
+    c.fillStyle = "rgba(5,8,15,.92)"; c.fillRect(hx + 13, hy - 9, tw + 12, 19);
+    c.fillStyle = plan.homes.status[i] === 0 ? "#6dffc0" : "#ff3d5a"; c.fillText(label, hx + 19, hy + 5);
+  }
+  // photons
+  if (anim.D === Infinity && g.m) {
+    const want = selected >= 0 ? 4 : Math.min(90, 16 + g.m / 22);
+    for (let tries = 0; pulses.length < want && tries < 400; tries++) {
+      const i = selected >= 0 ? selected : (Math.random() * g.m) | 0;
+      if (cut.down && cut.down[plan.homes.node[i]]) { if (selected >= 0) break; continue; }
+      spawnPulse(now - Math.random() * (pulses.length ? 0 : 2500), i);
+    }
+    c.globalCompositeOperation = "lighter";
+    for (let q = pulses.length - 1; q >= 0; q--) {
+      const p = pulses[q], f = (now - p.t0) / p.dur;
+      if (f >= 1 || f < 0) { pulses.splice(q, 1); continue; }
+      const e = f * f * (3 - 2 * f), [x, y] = pulseXY(p, e * p.total);
+      if (x < -20 || y < -20 || x > CW + 20 || y > CH + 20) continue;
+      const r = (selected >= 0 ? 9 : 5.2) * Math.max(0.75, k);
+      const gr = c.createRadialGradient(x, y, 0, x, y, r);
+      gr.addColorStop(0, "rgba(255,255,255,1)"); gr.addColorStop(0.3, "rgba(255,236,170,.7)"); gr.addColorStop(1, "rgba(255,197,61,0)");
+      c.fillStyle = gr; c.beginPath(); c.arc(x, y, r, 0, 6.3); c.fill();
+    }
+    c.globalCompositeOperation = "source-over";
+  }
+}
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (!plan) return;
+  if (anim.on) {
+    const f = Math.min(1, (now - anim.t0) / anim.dur);
+    // start slow so the first streets are seen, then accelerate
+    anim.D = G.maxDepth * (0.12 * f + 0.88 * f * f * (3 - 2 * f)) + 1;
+    kpis(f);
+    if (f >= 1) { anim.on = false; anim.D = Infinity; kpis(1); anim.doneAt = now; }
+    netDirty = true;
+  }
+  if (netDirty) { drawNet(); netDirty = false; }
+  drawFx(now);
+  if (anim.doneAt && now - anim.doneAt > 2600) { anim.doneAt = 0; window.__done = true; }
+}
+function play() {
+  if (!plan) return;
+  window.__done = false; pulses = [];
+  anim.dur = Math.min(13000, 6500 + G.n / 6); anim.t0 = performance.now(); anim.on = true; anim.D = 0; anim.doneAt = 0;
+}
+window.__play = play;
+map.on("move", () => { netDirty = true; });
+map.on("resize", resize);
+
+// ---------------------------------------------------------------- interaction
+function hit(pt) {
+  if (!plan) return -1;
+  const g = G, { ax, bx, ay, by } = AF; let best = -1, bd = 15 * 15;
+  for (let i = 0; i < g.m; i++) {
+    const dx = ax * g.hx[i] + bx - pt.x, dy = ay * g.hy[i] + by - pt.y, d = dx * dx + dy * dy;
+    if (d < bd) { bd = d; best = i; }
+  }
+  return best;
+}
+function select(i) { selected = i; pulses = []; renderHome(); }
+/** Nearest route segment to a screen point: the child node that owns it. */
+function hitEdge(pt, tol = 14) {
+  if (!plan) return -1;
+  const g = G, t = plan.tree, { ax, bx, ay, by } = AF; let best = -1, bd = tol * tol;
+  for (let v = 1; v < g.n; v++) {
+    const p = t.parent[v], x0 = ax * g.x[p] + bx, y0 = ay * g.y[p] + by, x1 = ax * g.x[v] + bx, y1 = ay * g.y[v] + by;
+    const dx = x1 - x0, dy = y1 - y0, l2 = dx * dx + dy * dy;
+    const f = l2 ? Math.max(0, Math.min(1, ((pt.x - x0) * dx + (pt.y - y0) * dy) / l2)) : 0;
+    const ex = x0 + f * dx - pt.x, ey = y0 + f * dy - pt.y, d = ex * ex + ey * ey;
+    if (d < bd) { bd = d; best = v; }
+  }
+  return best;
+}
+function cutAt(v) {
+  const t = plan.tree, h = plan.homes;
+  cut.node = v; cut.down = null;
+  if (v > 0) {
+    const down = cut.down = new Uint8Array(G.n); down[v] = 1;
+    for (let u = v + 1; u < G.n; u++) if (down[t.parent[u]]) down[u] = 1;   // parents always come first
+    if (selected >= 0 && down[h.node[selected]]) select(-1);
+  }
+  pulses = []; netDirty = true; renderCut();
+}
+function renderCut() {
+  const el = $("cutbox"); $("b-cut").classList.toggle("on", cut.mode);
+  if (!cut.mode || !plan) { el.className = ""; return; }
+  el.className = "on";
+  if (!cut.down) { el.textContent = T("cut_hint"); return; }
+  const h = plan.homes; let n = 0, boxes = 0;
+  for (let i = 0; i < G.m; i++) if (cut.down[h.node[i]]) n += h.units[i];
+  for (const b of plan.boxes.node) if (cut.down[b]) boxes++;
+  el.innerHTML = T("cut_res", fmt(n), fmt(n / plan.stats.homes * 100, n / plan.stats.homes < 0.1 ? 1 : 0), fmt(boxes));
+}
+map.on("click", (e) => { if (cut.mode) cutAt(hitEdge(e.point)); else select(hit(e.point)); });
+map.on("mousemove", (e) => { map.getCanvas().style.cursor = (cut.mode ? hitEdge(e.point, 10) : hit(e.point)) >= 0 ? (cut.mode ? "crosshair" : "pointer") : ""; });
+
+function status(msg, kind) {
+  const el = $("status");
+  if (!msg) { el.className = "panel"; return; }
+  el.className = "panel on" + (kind === "err" ? " err" : "");
+  el.innerHTML = (kind === "err" ? "" : '<span class="spin"></span>') + msg;
+  if (kind === "err") setTimeout(() => { if (el.innerHTML.includes(msg)) el.className = "panel"; }, 9000);
+}
+function redesign(opts = {}) {
+  if (!W) return;
+  try { setPlan(JSON.parse(wDesign()), { animate: false, fit: false, ...opts }); }
+  catch (e) { status(String(e.message || e), "err"); }
+}
+let dragPending = false;
+coMarker.on("drag", () => {
+  if (!W || dragPending) return;
+  dragPending = true;
+  requestAnimationFrame(() => {
+    dragPending = false;
+    const ll = coMarker.getLngLat(); cfg.co = [ll.lng, ll.lat];
+    try { const p = JSON.parse(wDesign()); p.co = { ...p.co, lon: ll.lng, lat: ll.lat }; setPlanKeepMarker(p); } catch (e) { /* keep dragging */ }
+  });
+});
+function setPlanKeepMarker(p) { const ll = coMarker.getLngLat(); setPlan(p, { animate: false, fit: false }); coMarker.setLngLat(ll); }
+coMarker.on("dragend", () => { const ll = coMarker.getLngLat(); cfg.co = [ll.lng, ll.lat]; redesign(); });
+
+for (const [id, key, f] of [["c-pon", "pon", String], ["c-l1", "split_l1", Number], ["c-l2", "split_l2", Number]])
+  $(id).addEventListener("change", (e) => { cfg[key] = f(e.target.value); redesign(); });
+$("c-cost").addEventListener("input", (e) => { const v = +e.target.value; cfg.max_route_cost_per_home = v >= 12500 ? 0 : v; redesign(); });
+$("c-take").addEventListener("input", (e) => { cfg.take_rate = +e.target.value / 100; redesign(); });
+$("b-play").onclick = play;
+$("b-cut").onclick = () => { cut.mode = !cut.mode; if (!cut.mode) cutAt(-1); renderCut(); };
+$("b-auto").onclick = () => { cfg.co = null; redesign({ animate: true }); if (plan) cfg.co = [plan.co.lon, plan.co.lat]; };
+$("b-bom").onclick = () => { $("bom").hidden = !$("bom").hidden; if (!$("bom").hidden) $("bom").scrollIntoView({ behavior: "smooth", block: "nearest" }); };
+function download(name, text, type) {
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+const slug = () => (plan.name.split(",")[0].normalize("NFD").replace(/[^\w ]/g, "").trim().replace(/\s+/g, "-").toLowerCase() || "plan");
+$("b-json").onclick = () => plan && download(slug() + ".plan.json", JSON.stringify(plan), "application/json");
+$("b-geo").onclick = () => { if (!plan) return; if (W) download(slug() + ".geojson", wDesign(1), "application/geo+json"); else status(T("nowasm"), "err"); };
+if (EMBED) { $("b-geo").hidden = true; $("b-auto").hidden = true; }
+
+function applyLang() {
+  document.documentElement.lang = LANG;
+  document.querySelectorAll("[data-t]").forEach((el) => { el.innerHTML = T(el.dataset.t); });
+  document.querySelectorAll("[data-ph]").forEach((el) => { el.placeholder = T(el.dataset.ph); });
+  $("lang").textContent = LANG === "es" ? "EN" : "ES";
+  if (plan) { renderStatic(); renderHome(); renderCut(); kpis(anim.on ? 0.5 : 1); }
+}
+$("lang").onclick = () => { LANG = LANG === "es" ? "en" : "es"; applyLang(); };
+applyLang();
+
+// ---------------------------------------------------------------- loading towns
+function loadBytes(bytes, name) {
+  status(T("weaving"));
+  return new Promise((res, rej) => setTimeout(() => {
+    try {
+      wLoad(bytes, name); cfg.co = null;
+      const p = JSON.parse(wDesign()); cfg.co = [p.co.lon, p.co.lat];
+      status(""); setPlan(p); res();
+    } catch (e) { rej(e); }
+  }, 30));
+}
+async function loadExample(ex) {
+  if (busy || !W) return; busy = true;
+  document.querySelectorAll(".chip").forEach((c) => c.classList.toggle("on", c.dataset.id === ex.id));
+  try {
+    status(T("weaving"));
+    const res = await fetch("sites/" + ex.id + ".site.json");
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    await loadBytes(new Uint8Array(await res.arrayBuffer()), ex.name);
+  } catch (e) { status(String(e.message || e), "err"); }
+  busy = false;
+}
+const OVERPASS = ["https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter", "https://overpass.kumi.systems/api/interpreter"];
+async function searchTown(q) {
+  if (busy || !W || !q.trim()) return; busy = true; $("go").disabled = true;
+  document.querySelectorAll(".chip").forEach((c) => c.classList.remove("on"));
+  try {
+    status(T("looking"));
+    const list = await (await fetch("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&accept-language=" + LANG + "&q=" + encodeURIComponent(q))).json();
+    if (!list.length) throw new Error(T("notfound", q));
+    const hit = list.find((r) => r.osm_type === "relation" && r.category === "boundary") || list[0];
+    const parts = hit.display_name.split(", "), name = parts.length > 2 ? parts[0] + ", " + parts[parts.length - 1] : hit.display_name;
+    const [s, n, w, e] = hit.boundingbox.map(Number);
+    const km2 = (e - w) * 111.3 * Math.cos((s + n) / 2 * Math.PI / 180) * (n - s) * 111.3;
+    if (km2 > 900) throw new Error(T("toobig", name, fmt(km2)));
+    map.fitBounds([[w, s], [e, n]], { padding: 80, duration: 900 });
+    let pre = "", area;
+    if (hit.osm_type === "relation") { pre = `area(${3600000000 + hit.osm_id})->.a;`; area = "(area.a)"; }
+    else { const pad = Math.max(0, 0.012 - (n - s) / 2); area = `(${s - pad},${w - pad},${n + pad},${e + pad})`; }
+    const query = `[out:json][timeout:120];${pre}(way[highway]${area};way[building]${area};relation[building]${area};);out geom qt;`;
+    status(T("downloading"));
+    let bytes = null;
+    for (const url of OVERPASS) {
+      try {
+        const r = await fetch(url, { method: "POST", body: "data=" + encodeURIComponent(query), headers: { "Content-Type": "application/x-www-form-urlencoded" } });
+        if (!r.ok) continue;
+        const b = new Uint8Array(await r.arrayBuffer());
+        if (b[0] === 123) { bytes = b; break; }
+      } catch (e) { /* next mirror */ }
+    }
+    if (!bytes) throw new Error(T("busy"));
+    await loadBytes(bytes, name);
+  } catch (e) { status(String(e.message || e), "err"); }
+  busy = false; $("go").disabled = false;
+}
+$("search").addEventListener("submit", (e) => { e.preventDefault(); searchTown($("q").value); });
+for (const ex of EXAMPLES) {
+  const b = document.createElement("button"); b.className = "chip"; b.type = "button"; b.dataset.id = ex.id; b.textContent = ex.label;
+  b.onclick = () => loadExample(ex); $("chips").appendChild(b);
+}
+
+// scripted control, used to record the demo video
+window.__fw = {
+  select, play, hit, cutAt, cutMode: (on) => { cut.mode = on; if (!on) cutAt(-1); renderCut(); },
+  cfg: (patch) => { Object.assign(cfg, patch); redesign(); },
+  co: (lon, lat) => { cfg.co = [lon, lat]; redesign(); },
+  plan: () => plan, home: (pred) => { const h = plan.homes; let best = -1, bv = -Infinity; for (let i = 0; i < h.lon.length; i++) { const v = pred(h, i); if (v > bv) { bv = v; best = i; } } return best; },
+  search: searchTown, example: (id) => loadExample(EXAMPLES.find((e) => e.id === id)),
+};
+
+map.once("load", async () => {
+  requestAnimationFrame(frame);
+  if (EMBED) {
+    setPlan(EMBED, { animate: QS.get("autoplay") !== "0" });
+  } else {
+    await initWasm();
+    if (!W) { status("WebAssembly could not be loaded. Serve this page over http(s).", "err"); return; }
+    const want = QS.get("town"), q = QS.get("q");
+    if (q) { $("q").value = q; await searchTown(q); }
+    else if (EXAMPLES.length) await loadExample(EXAMPLES.find((e) => e.id === want) || EXAMPLES[0]);
+  }
+  map.once("idle", () => { window.__ready = true; });
+  setTimeout(() => { window.__ready = true; }, 6000);
+});
+</script>
+</body>
+</html>

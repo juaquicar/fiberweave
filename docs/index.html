@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en" data-lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>fiberweave · Type a town. Get a fibre network.</title>
+<meta name="description" content="Automatic FTTH network design from OpenStreetMap, in your browser, down to the optical power every home receives. Open source, Rust + WebAssembly.">
+<meta property="og:title" content="fiberweave · Type a town. Get a fibre network.">
+<meta property="og:description" content="Automatic FTTH design in 50 ms: routes, splitters, cables and the optical power at every home. Open source, AGPL-3.0.">
+<meta property="og:image" content="https://juaquicar.github.io/fiberweave/img/hero.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 26'%3E%3Crect width='26' height='26' rx='6' fill='%2305080f'/%3E%3Ccircle cx='13' cy='13' r='3.2' fill='%23fff'/%3E%3Ccircle cx='13' cy='13' r='5.6' fill='none' stroke='%23ffc53d' stroke-width='1.6'/%3E%3Cpath d='M13 7.4V2M13 18.6V24M7.4 13H2M18.6 13H24M9 9 5 5M17 9l4-4M9 17l-4 4M17 17l4 4' stroke='%2335e0ff' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root { --bg: #05080f; --card: #0b111f; --line: rgba(140,170,220,.16); --text: #eaf1ff; --muted: #93a2c2; --feeder: #ffc53d; --dist: #35e0ff; --good: #6dffc0; --bad: #ff3d5a;
+  --sans: "Space Grotesk", system-ui, -apple-system, "Segoe UI", sans-serif; --mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace; }
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.6 var(--sans); -webkit-font-smoothing: antialiased; }
+[data-lang="en"] [lang="es"], [data-lang="es"] [lang="en"] { display: none !important; }
+a { color: var(--dist); text-decoration: none; }
+a:hover { text-decoration: underline; }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+nav { display: flex; align-items: center; gap: 18px; padding: 18px 0; font-size: 15px; }
+nav .logo { display: flex; align-items: center; gap: 9px; font-weight: 700; font-size: 19px; color: var(--text); letter-spacing: -.02em; }
+nav .sp { flex: 1; }
+nav a { color: var(--muted); }
+nav a:hover { color: var(--text); text-decoration: none; }
+nav button { background: none; border: 1px solid var(--line); color: var(--muted); border-radius: 8px; padding: 4px 10px; font: 13px var(--mono); cursor: pointer; }
+.hero { padding: 34px 0 10px; text-align: center; }
+.kick { font: 600 12px var(--mono); letter-spacing: .22em; text-transform: uppercase; color: var(--feeder); }
+h1 { font-size: clamp(42px, 7.4vw, 92px); line-height: .98; letter-spacing: -.045em; margin: 16px 0 18px; font-weight: 700; }
+h1 em { font-style: normal; background: linear-gradient(100deg, #ffd15c 10%, #35e0ff 90%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.lead { font-size: clamp(18px, 2.1vw, 22px); color: #c2cfea; max-width: 760px; margin: 0 auto 26px; }
+.cta { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-bottom: 34px; }
+.btn { display: inline-block; padding: 13px 24px; border-radius: 12px; font-weight: 700; font-size: 16.5px; border: 1px solid var(--line); color: var(--text); }
+.btn:hover { text-decoration: none; border-color: rgba(140,170,220,.5); }
+.btn.go { background: linear-gradient(135deg, #ffd15c, #ff9f2e); color: #241500; border: 0; box-shadow: 0 10px 40px rgba(255,170,50,.28); }
+.stage { border: 1px solid var(--line); border-radius: 18px; overflow: hidden; box-shadow: 0 40px 120px rgba(0,0,0,.6), 0 0 0 1px rgba(255,197,61,.05); background: #000; line-height: 0; }
+.stage video, .stage img { width: 100%; height: auto; display: block; }
+section { padding: 84px 0 0; }
+h2 { font-size: clamp(30px, 4.2vw, 48px); letter-spacing: -.035em; line-height: 1.06; margin: 10px 0 16px; }
+.sub { color: #c2cfea; max-width: 720px; font-size: 19px; margin: 0 0 30px; }
+.grid { display: grid; gap: 16px; }
+.g3 { grid-template-columns: repeat(3, 1fr); }
+.g2 { grid-template-columns: repeat(2, 1fr); }
+.g4 { grid-template-columns: repeat(4, 1fr); }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 22px; }
+.card h3 { margin: 0 0 6px; font-size: 19px; letter-spacing: -.01em; }
+.card p { margin: 0; color: var(--muted); font-size: 15.5px; }
+.card .n { font: 700 13px var(--mono); color: var(--feeder); letter-spacing: .1em; }
+.card.shot { padding: 0; overflow: hidden; }
+.card.shot img, .card.shot video { width: 100%; display: block; border-bottom: 1px solid var(--line); }
+.card.shot div { padding: 18px 22px 22px; }
+.big { font: 700 clamp(34px, 4.6vw, 54px) var(--mono); letter-spacing: -.05em; line-height: 1; }
+.big small { font-size: .42em; color: var(--muted); font-weight: 500; letter-spacing: 0; margin-left: 4px; }
+.gold { color: var(--feeder); } .cyan { color: var(--dist); } .mint { color: var(--good); } .red { color: var(--bad); }
+table { width: 100%; border-collapse: collapse; font-size: 15.5px; }
+th { text-align: left; font: 600 11.5px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); padding: 10px 12px; border-bottom: 1px solid var(--line); }
+td { padding: 11px 12px; border-bottom: 1px solid rgba(140,170,220,.08); }
+td.n, th.n { text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tw { overflow-x: auto; background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 6px 10px; }
+pre { background: #070b15; border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; overflow-x: auto; font: 13.5px/1.55 var(--mono); color: #d5e0f7; margin: 0; }
+pre .c { color: #62739a; } pre .g { color: var(--feeder); } pre .b { color: var(--dist); } pre .k { color: var(--good); }
+code { font: .9em var(--mono); background: rgba(140,170,220,.1); padding: 1px 6px; border-radius: 5px; }
+.formula { font: 15px/1.9 var(--mono); background: #070b15; border: 1px solid var(--line); border-radius: 14px; padding: 18px 22px; overflow-x: auto; white-space: nowrap; }
+.limits li { margin: 0 0 12px; color: #c2cfea; }
+.limits b { color: var(--text); }
+.video { position: relative; padding-top: 56.25%; border-radius: 18px; overflow: hidden; border: 1px solid var(--line); }
+.video iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+footer { margin: 96px 0 0; padding: 30px 0 60px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; }
+@media (max-width: 860px) { .g3, .g2, .g4 { grid-template-columns: 1fr; } nav a.h { display: none; } section { padding-top: 60px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav>
+  <a class="logo" href="#"><svg width="26" height="26" viewBox="0 0 26 26"><circle cx="13" cy="13" r="3.2" fill="#fff"/><circle cx="13" cy="13" r="5.6" fill="none" stroke="#ffc53d" stroke-width="1.6"/><path d="M13 7.4V2M13 18.6V24M7.4 13H2M18.6 13H24M9 9 5 5M17 9l4-4M9 17l-4 4M17 17l4 4" stroke="#35e0ff" stroke-width="1.5" stroke-linecap="round"/></svg>fiberweave</a>
+  <span class="sp"></span>
+  <a class="h" href="#how"><span lang="en">How it works</span><span lang="es">Cómo funciona</span></a>
+  <a class="h" href="#light"><span lang="en">The light</span><span lang="es">La luz</span></a>
+  <a class="h" href="#use"><span lang="en">Use it</span><span lang="es">Úsalo</span></a>
+  <a href="https://github.com/juaquicar/fiberweave">GitHub</a>
+  <button id="lang">ES</button>
+</nav>
+
+<header class="hero">
+  <div class="kick"><span lang="en">Open source · Rust · WebAssembly</span><span lang="es">Código abierto · Rust · WebAssembly</span></div>
+  <h1><span lang="en">Type a town.<br><em>Get a fibre network.</em></span><span lang="es">Escribe un municipio.<br><em>Obtén su red de fibra.</em></span></h1>
+  <p class="lead"><span lang="en">fiberweave designs a complete fibre-to-the-home network from OpenStreetMap in about 50 milliseconds: where to dig, where the splitters go, how many fibres in each cable, and the optical power that reaches every single home.</span><span lang="es">fiberweave diseña una red completa de fibra hasta el hogar a partir de OpenStreetMap en unos 50 milisegundos: por dónde abrir zanja, dónde van los splitters, cuántas fibras lleva cada cable y la potencia óptica que llega a cada hogar.</span></p>
+  <div class="cta">
+    <a class="btn go" href="demo/"><span lang="en">▶ Open the live designer</span><span lang="es">▶ Abrir el diseñador en vivo</span></a>
+    <a class="btn" href="https://github.com/juaquicar/fiberweave"><span lang="en">Source on GitHub</span><span lang="es">Código en GitHub</span></a>
+  </div>
+  <div class="stage"><video src="img/weave.mp4" poster="img/hero.jpg" autoplay muted loop playsinline></video></div>
+</header>
+
+<section>
+  <div class="grid g4">
+    <div class="card"><div class="big gold">49<small>ms</small></div><p><span lang="en">to design a town of 7,866 homes, street graph included</span><span lang="es">para diseñar un municipio de 7.866 hogares, grafo de calles incluido</span></p></div>
+    <div class="card"><div class="big cyan">40<small>fps</small></div><p><span lang="en">full redesigns per second while you drag the central office</span><span lang="es">rediseños completos por segundo mientras arrastras la central</span></p></div>
+    <div class="card"><div class="big mint">7,866</div><p><span lang="en">optical budgets computed, one per home, in that same town</span><span lang="es">presupuestos ópticos calculados, uno por hogar, en ese mismo municipio</span></p></div>
+    <div class="card"><div class="big">0</div><p><span lang="en">servers: the engine runs in your browser as 412 KB of WebAssembly</span><span lang="es">servidores: el motor corre en tu navegador como 412 KB de WebAssembly</span></p></div>
+  </div>
+</section>
+
+<section>
+  <div class="kick"><span lang="en">Because it is that fast</span><span lang="es">Porque es así de rápido</span></div>
+  <h2><span lang="en">A design you can play with</span><span lang="es">Un diseño con el que se puede jugar</span></h2>
+  <p class="sub"><span lang="en">A network plan is usually a PDF that took a week. When it takes milliseconds, you can ask it questions with your hands.</span><span lang="es">Un proyecto de red suele ser un PDF que costó una semana. Cuando cuesta milisegundos, puedes hacerle preguntas con las manos.</span></p>
+  <div class="grid g3">
+    <div class="card shot"><img src="img/light.jpg" alt="" loading="lazy"><div><h3><span lang="en">Follow the light</span><span lang="es">Sigue la luz</span></h3><p><span lang="en">Click any home. Its path lights up from the central office and a chart shows every decibel lost on the way: fibre, splitters, connectors, splices.</span><span lang="es">Haz clic en cualquier hogar. Su camino se ilumina desde la central y una gráfica muestra cada decibelio perdido: fibra, splitters, conectores, empalmes.</span></p></div></div>
+    <div class="card shot"><img src="img/dark.jpg" alt="" loading="lazy"><div><h3><span lang="en">Split it too far</span><span lang="es">Divide demasiado</span></h3><p><span lang="en">Change the splitters to 1:16 × 1:16 and the town turns red: the light is divided 256 ways and no receiver can read it. Switch to stronger optics and it comes back.</span><span lang="es">Pon los splitters en 1:16 × 1:16 y el municipio se vuelve rojo: la luz se reparte entre 256 y ningún receptor la lee. Cambia a ópticas más potentes y vuelve.</span></p></div></div>
+    <div class="card shot"><img src="img/cut.jpg" alt="" loading="lazy"><div><h3><span lang="en">Cut a cable</span><span lang="es">Corta un cable</span></h3><p><span lang="en">Click any cable to cut it. Everything downstream goes dark and you get the number that matters at three in the morning: how many homes just lost service.</span><span lang="es">Haz clic en un cable para cortarlo. Todo lo que hay aguas abajo se apaga y obtienes la cifra que importa a las tres de la mañana: cuántos hogares se han quedado sin servicio.</span></p></div></div>
+  </div>
+</section>
+
+
+
+<section id="how">
+  <div class="kick"><span lang="en">How it works</span><span lang="es">Cómo funciona</span></div>
+  <h2><span lang="en">Eight decisions, made in order</span><span lang="es">Ocho decisiones, tomadas en orden</span></h2>
+  <p class="sub"><span lang="en">Each one is a classic problem with a well-known answer. The point of fiberweave is to chain them fast enough that the result feels alive.</span><span lang="es">Cada una es un problema clásico con una respuesta conocida. La gracia de fiberweave es encadenarlas tan rápido que el resultado parece vivo.</span></p>
+  <div class="grid g4">
+    <div class="card"><div class="n">01</div><h3><span lang="en">Who lives where</span><span lang="es">Quién vive dónde</span></h3><p><span lang="en">Buildings from OpenStreetMap. Homes come from the tagged number of flats or, failing that, from footprint and storeys.</span><span lang="es">Edificios de OpenStreetMap. Los hogares salen del número de viviendas etiquetado o, si falta, de la superficie y las plantas.</span></p></div>
+    <div class="card"><div class="n">02</div><h3><span lang="en">Where the centre is</span><span lang="es">Dónde está el centro</span></h3><p><span lang="en">The central office goes to the street corner that minimises total fibre to every home. Or wherever you drag it.</span><span lang="es">La central va a la esquina que minimiza la fibra total hasta todos los hogares. O adonde tú la arrastres.</span></p></div>
+    <div class="card"><div class="n">03</div><h3><span lang="en">Where to dig</span><span lang="es">Por dónde abrir</span></h3><p><span lang="en">A Steiner tree over the street graph: the cheapest set of streets that still reaches everyone. Main roads cost more than tracks.</span><span lang="es">Un árbol de Steiner sobre el grafo de calles: el conjunto de calles más barato que llega a todos. Una carretera cuesta más que una pista.</span></p></div>
+    <div class="card"><div class="n">04</div><h3><span lang="en">What is not worth it</span><span lang="es">Qué no compensa</span></h3><p><span lang="en">A branch that costs more per home than your limit is left out, and shown in grey instead of being connected at any price.</span><span lang="es">Una rama que cuesta más por hogar que tu límite se queda fuera, y se pinta en gris en vez de conectarse a cualquier precio.</span></p></div>
+    <div class="card"><div class="n">05</div><h3><span lang="en">Where the splitters go</span><span lang="es">Dónde van los splitters</span></h3><p><span lang="en">Boxes fill bottom-up along the tree and close when full or when the next drop would be too long. Cabinets group boxes the same way.</span><span lang="es">Las cajas se llenan de abajo arriba por el árbol y se cierran al completarse o cuando la siguiente acometida sería demasiado larga. Los armarios agrupan cajas igual.</span></p></div>
+    <div class="card"><div class="n">06</div><h3><span lang="en">How many fibres</span><span lang="es">Cuántas fibras</span></h3><p><span lang="en">Fibres are counted on every segment and rounded up to real cable sizes, 12 to 288, with spare. Closures appear where cables branch.</span><span lang="es">Se cuentan las fibras de cada tramo y se redondea a tamaños reales de cable, de 12 a 288, con reserva. Hay caja de empalme donde un cable se bifurca.</span></p></div>
+    <div class="card"><div class="n">07</div><h3><span lang="en">Whether the light arrives</span><span lang="es">Si la luz llega</span></h3><p><span lang="en">For every home, the loss of its own path is compared with what the chosen class of optics can tolerate.</span><span lang="es">Para cada hogar, la pérdida de su propio camino se compara con lo que tolera la clase de óptica elegida.</span></p></div>
+    <div class="card"><div class="n">08</div><h3><span lang="en">What it costs</span><span lang="es">Cuánto cuesta</span></h3><p><span lang="en">A bill of materials from civil works to ONTs, with the cost per home passed and per home connected.</span><span lang="es">Un presupuesto de materiales desde la obra civil hasta las ONT, con el coste por hogar pasado y por hogar conectado.</span></p></div>
+  </div>
+</section>
+
+<section id="light">
+  <div class="kick"><span lang="en">The physics</span><span lang="es">La física</span></div>
+  <h2><span lang="en">A network with no amplifiers</span><span lang="es">Una red sin amplificadores</span></h2>
+  <p class="sub"><span lang="en">The laser in the central office launches a few milliwatts. Splitters divide them, glass absorbs a little every kilometre, and what reaches the home must still be above what its receiver can read. That is the whole game.</span><span lang="es">El láser de la central emite unos pocos milivatios. Los splitters los reparten, el vidrio absorbe un poco en cada kilómetro, y lo que llega al hogar tiene que seguir por encima de lo que su receptor puede leer. Ese es todo el juego.</span></p>
+  <div class="grid g2">
+    <div>
+      <div class="formula"><span class="gold"><span lang="en">loss</span><span lang="es">pérdida</span></span> = <span lang="en">fibre length</span><span lang="es">longitud de fibra</span> × 0.35 dB/km<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;+ splitter 1:8 <span class="gold">10.5 dB</span> + splitter 1:8 <span class="cyan">10.5 dB</span><br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;+ 4 <span lang="en">connectors</span><span lang="es">conectores</span> × 0.3 dB<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;+ <span lang="en">splices</span><span lang="es">empalmes</span> × 0.1 dB</div>
+      <p style="color:var(--muted);font-size:15.5px"><span lang="en">Two 1:8 splitters alone take 21 dB: the light that reaches each home is less than one hundredth of what left the central office. GPON B+ tolerates 28 dB in total, so what is left for the fibre itself is what decides how far the network can reach.</span><span lang="es">Solo los dos splitters 1:8 se llevan 21 dB: a cada hogar llega menos de una centésima parte de la luz que salió de la central. GPON B+ tolera 28 dB en total, así que lo que queda para la fibra es lo que decide hasta dónde llega la red.</span></p>
+    </div>
+    <div class="tw"><table>
+      <tr><th><span lang="en">Class</span><span lang="es">Clase</span></th><th class="n"><span lang="en">Loss window</span><span lang="es">Ventana de pérdida</span></th><th class="n"><span lang="en">Up / down</span><span lang="es">Subida / bajada</span></th></tr>
+      <tr><td>GPON B+</td><td class="n">13 – 28 dB</td><td class="n">1310 / 1490 nm</td></tr>
+      <tr><td>GPON C+</td><td class="n">17 – 32 dB</td><td class="n">1310 / 1490 nm</td></tr>
+      <tr><td>XGS-PON N1</td><td class="n">14 – 29 dB</td><td class="n">1270 / 1577 nm</td></tr>
+      <tr><td>XGS-PON N2</td><td class="n">16 – 31 dB</td><td class="n">1270 / 1577 nm</td></tr>
+      <tr><td>XGS-PON E1</td><td class="n">18 – 33 dB</td><td class="n">1270 / 1577 nm</td></tr>
+    </table></div>
+  </div>
+</section>
+
+<section>
+  <div class="kick"><span lang="en">Measured</span><span lang="es">Medido</span></div>
+  <h2><span lang="en">Four real towns</span><span lang="es">Cuatro municipios reales</span></h2>
+  <p class="sub"><span lang="en">They ship with the repository, so every number here can be reproduced offline with one command.</span><span lang="es">Van incluidos en el repositorio, así que cada cifra se puede reproducir sin conexión con un comando.</span></p>
+  <div class="tw"><table>
+    <tr><th><span lang="en">Town</span><span lang="es">Municipio</span></th><th class="n"><span lang="en">Buildings</span><span lang="es">Edificios</span></th><th class="n"><span lang="en">Homes</span><span lang="es">Hogares</span></th><th class="n"><span lang="en">Route</span><span lang="es">Trazado</span></th><th class="n"><span lang="en">Cabinets / boxes</span><span lang="es">Armarios / cajas</span></th><th class="n"><span lang="en">Worst home</span><span lang="es">Peor hogar</span></th><th class="n"><span lang="en">Per home passed</span><span lang="es">Por hogar pasado</span></th><th class="n"><span lang="en">Time</span><span lang="es">Tiempo</span></th></tr>
+    <tr><td>Hallstatt · AT</td><td class="n">820</td><td class="n">1,058</td><td class="n">14.2 km</td><td class="n">3 / 142</td><td class="n">23.7 dB</td><td class="n">€552</td><td class="n gold">24 ms</td></tr>
+    <tr><td>Lanjarón · ES</td><td class="n">1,815</td><td class="n">2,876</td><td class="n">28.6 km</td><td class="n">10 / 401</td><td class="n">24.5 dB</td><td class="n">€362</td><td class="n gold">63 ms</td></tr>
+    <tr><td>Palmanova · IT</td><td class="n">1,815</td><td class="n">3,676</td><td class="n">44.9 km</td><td class="n">11 / 508</td><td class="n">25.2 dB</td><td class="n">€544</td><td class="n gold">20 ms</td></tr>
+    <tr><td>Santa Fe · ES</td><td class="n">4,779</td><td class="n">7,866</td><td class="n">60.6 km</td><td class="n">23 / 1,020</td><td class="n">25.4 dB</td><td class="n">€346</td><td class="n gold">49 ms</td></tr>
+  </table></div>
+</section>
+
+<section id="use">
+  <div class="kick"><span lang="en">Use it</span><span lang="es">Úsalo</span></div>
+  <h2><span lang="en">One command, three files</span><span lang="es">Un comando, tres archivos</span></h2>
+  <div class="grid g2">
+    <pre><span class="c"># <span lang="en">any town on OpenStreetMap</span><span lang="es">cualquier municipio de OpenStreetMap</span></span>
+$ <span class="g">fiberweave</span> plan "Santa Fe, Granada, Spain"
+
+<span class="c"># <span lang="en">other optics, another cascade</span><span lang="es">otra óptica, otra cascada</span></span>
+$ <span class="g">fiberweave</span> plan "Hallstatt" --pon xgs-n1 --split 4x16
+
+<span class="c"># <span lang="en">offline, and fail CI if a home is out of budget</span><span lang="es">sin conexión, y que falle el CI si un hogar queda fuera</span></span>
+$ <span class="g">fiberweave</span> plan --site town.site.json --strict
+
+<span class="c"># <span lang="en">every assumption, ready to edit</span><span lang="es">todas las hipótesis, listas para editar</span></span>
+$ <span class="g">fiberweave</span> config > mine.toml</pre>
+    <div class="grid">
+      <div class="card"><h3><span class="gold">report.html</span></h3><p><span lang="en">The interactive map as a single self-contained file. Send it by email.</span><span lang="es">El mapa interactivo en un único archivo autocontenido. Mándalo por correo.</span></p></div>
+      <div class="card"><h3><span class="cyan">network.geojson</span></h3><p><span lang="en">Every route segment, cabinet, box and home as a feature. Opens in QGIS.</span><span lang="es">Cada tramo, armario, caja y hogar como entidad. Se abre en QGIS.</span></p></div>
+      <div class="card"><h3><span class="mint">plan.json</span></h3><p><span lang="en">The whole design, including the bill of materials, for your own tools.</span><span lang="es">El diseño completo, con el presupuesto de materiales, para tus herramientas.</span></p></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="kick"><span lang="en">Honest limits</span><span lang="es">Límites, sin adornos</span></div>
+  <h2><span lang="en">What this is not</span><span lang="es">Lo que esto no es</span></h2>
+  <ul class="limits">
+    <li><span lang="en"><b>It is a first draft, not a construction project.</b> An engineer still has to walk the streets.</span><span lang="es"><b>Es un primer borrador, no un proyecto constructivo.</b> Un ingeniero sigue teniendo que pisar la calle.</span></li>
+    <li><span lang="en"><b>It does not know what is already in the ground.</b> No existing ducts, poles or manholes: every metre is costed as new civil works, the expensive case.</span><span lang="es"><b>No sabe lo que ya hay enterrado.</b> Ni canalizaciones, ni postes, ni arquetas: cada metro se presupuesta como obra civil nueva, que es el caso caro.</span></li>
+    <li><span lang="en"><b>Home counts are estimates</b> where OpenStreetMap does not tag flats. In Lanjarón the estimate is close to the census; elsewhere it can be well off.</span><span lang="es"><b>El número de hogares es una estimación</b> donde OpenStreetMap no etiqueta las viviendas. En Lanjarón se acerca al censo; en otros sitios puede desviarse bastante.</span></li>
+    <li><span lang="en"><b>The route is a tree and it is approximate.</b> No rings, no redundancy, and a 2-approximation of the optimum.</span><span lang="es"><b>El trazado es un árbol y es aproximado.</b> Sin anillos, sin redundancia, y una 2-aproximación del óptimo.</span></li>
+    <li><span lang="en"><b>Costs are placeholders</b> and optical figures are class limits, not a vendor datasheet. Both live in one config file.</span><span lang="es"><b>Los costes son de relleno</b> y las cifras ópticas son límites de clase, no la hoja de un fabricante. Ambos están en un archivo de configuración.</span></li>
+  </ul>
+</section>
+
+<footer>
+  <p>fiberweave · AGPL-3.0 · © 2026 Juanma Quijada · <a href="https://github.com/juaquicar/fiberweave">github.com/juaquicar/fiberweave</a></p>
+  <p><span lang="en">Streets and buildings © OpenStreetMap contributors (ODbL). Basemap by OpenFreeMap, © OpenMapTiles. Rendered with MapLibre GL JS.</span><span lang="es">Calles y edificios © colaboradores de OpenStreetMap (ODbL). Mapa base de OpenFreeMap, © OpenMapTiles. Renderizado con MapLibre GL JS.</span></p>
+</footer>
+</div>
+<script>
+const root = document.documentElement, btn = document.getElementById("lang");
+function setLang(l) { root.dataset.lang = l; root.lang = l; btn.textContent = l === "es" ? "EN" : "ES"; document.querySelectorAll('a[href^="demo/"]').forEach((a) => { a.href = "demo/?lang=" + l; }); }
+setLang(new URLSearchParams(location.search).get("lang") || ((navigator.language || "en").startsWith("es") ? "es" : "en"));
+btn.onclick = () => setLang(root.dataset.lang === "es" ? "en" : "es");
+</script>
+</body>
+</html>
