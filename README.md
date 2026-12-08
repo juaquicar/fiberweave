@@ -79,18 +79,28 @@ as a feature. `plan.json` is the full design for your own tooling.
 ### Take it to your inventory: aGIS
 
 The GeoJSON export is self-describing: next to the features it carries a
-`fiberweave` member with the format (`fiberweave-design`, version 1), the PON
-class, both split ratios, the central office, the statistics and the bill of
-materials. GIS software ignores it; a tool that imports the design does not
-need a second file.
+`fiberweave` member with the format (`fiberweave-design`, version 2), the PON
+class, both split ratios, the central office, the statistics, the bill of
+materials and every fibre connection of the network. GIS software ignores it;
+a tool that imports the design does not need a second file.
+
+The connections make the design a real GPON, not just a drawing. Each cable
+copy's fibres are numbered, and `connections` lists every join as `{at, a, b}`:
+an OLT PON port to its feeder fibre, a fibre spliced to the next one inside a
+closure, cabinet or box, a fibre into a splitter input, a splitter output into
+a distribution fibre, and patch cords where two pieces of equipment share a
+site. Follow them from any box and you reach its cabinet splitter output and
+its OLT port; boxes say which (`pon_port`, `cabinet_splitter`,
+`cabinet_output`) and homes which box port feeds them (`box_port`).
 
 [aGIS](https://www.stratosgs.com) reads it as is. In a TELCO project, open
 *Diseño FTTH instantáneo* → **Importar desde fiberweave**, pick the
 `network.geojson` the CLI wrote (or the file from the demo's
 **GeoJSON · aGIS** button) and the design shows on the project map; *Llevar al
 inventario* then adds the central office, cabinets, boxes, closures and cables
-to the inventory as a proposal, with their splitters and fibre counts. Splits
-up to 1:16 per level are accepted. Splices are left to the designer.
+to the inventory as a proposal, with their splitters and fibre counts, and
+registers every splice and port connection in the project's network graph, so
+each box traces back to its OLT port. Splits up to 1:16 per level are accepted.
 
 ### Install
 

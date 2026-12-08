@@ -14,7 +14,7 @@ pub const STATUS_NAMES: [&str; 3] = ["ok", "too weak", "too strong"];
 /// Identifies a design exported as GeoJSON (the `fiberweave` member of the
 /// FeatureCollection). Bump the version when a consumer would have to change.
 pub const DESIGN_FORMAT: &str = "fiberweave-design";
-pub const DESIGN_VERSION: u32 = 1;
+pub const DESIGN_VERSION: u32 = 2;
 
 #[derive(Serialize, Debug, Clone)]
 pub struct Plan {
@@ -257,6 +257,8 @@ impl Plan {
     pub fn to_geojson(&self) -> String {
         use serde_json::{json, Value};
         let t = &self.tree;
+        let cables = self.cables();
+        let fp = self.fibre_plan_for(&cables);
         let mut f: Vec<Value> = Vec::new();
         let pt = |lon: f64, lat: f64, props: Value| json!({"type": "Feature", "geometry": {"type": "Point", "coordinates": [lon, lat]}, "properties": props});
         f.push(pt(
@@ -278,7 +280,7 @@ impl Plan {
                 "properties": {"layer": "route", "tier": tier, "class": t.class[v], "feeder_fibres": t.feeder[v],
                     "distribution_fibres": t.distribution[v], "drops": t.drops[v], "from_co_m": t.depth[v]}}));
         }
-        for (i, c) in self.cables().iter().enumerate() {
+        for (i, c) in cables.iter().enumerate() {
             let line: Vec<[f64; 2]> = c
                 .nodes
                 .iter()
@@ -290,8 +292,12 @@ impl Plan {
                     "fibres": c.size, "cables": c.cables, "length_m": c.length_m}}));
         }
         for v in 1..t.lon.len() {
-            if t.closure[v] == 1 {
-                f.push(pt(t.lon[v], t.lat[v], json!({"layer": "closure"})));
+            if let Some(&id) = fp.closure_id.get(&(v as u32)) {
+                f.push(pt(
+                    t.lon[v],
+                    t.lat[v],
+                    json!({"layer": "closure", "id": id, "splices": fp.closure_splices[id as usize]}),
+                ));
             }
         }
         for (i, &n) in self.cabinets.node.iter().enumerate() {
@@ -300,7 +306,8 @@ impl Plan {
                 t.lon[n],
                 t.lat[n],
                 json!({"layer": "cabinet", "id": i, "boxes": self.cabinets.boxes[i],
-                "splitters": self.cabinets.splitters[i], "homes": self.cabinets.homes[i]}),
+                "splitters": self.cabinets.splitters[i], "homes": self.cabinets.homes[i],
+                "splices": fp.cabinet_splices[i]}),
             ));
         }
         for (i, &n) in self.boxes.node.iter().enumerate() {
@@ -309,14 +316,18 @@ impl Plan {
                 t.lon[n],
                 t.lat[n],
                 json!({"layer": "box", "id": i, "cabinet": self.boxes.cabinet[i],
-                "homes": self.boxes.homes[i], "mdu": self.boxes.mdu[i] == 1}),
+                "homes": self.boxes.homes[i], "mdu": self.boxes.mdu[i] == 1,
+                "splices": fp.box_splices[i], "pon_port": fp.box_feed[i].pon_port,
+                "cabinet_splitter": fp.box_feed[i].cabinet_splitter,
+                "cabinet_output": fp.box_feed[i].cabinet_output}),
             ));
         }
         let h = &self.homes;
         for i in 0..h.lon.len() {
             f.push(pt(h.lon[i], h.lat[i], json!({"layer": "home", "homes": h.units[i], "box": h.box_[i], "drop_m": h.drop_m[i],
                 "fibre_m": h.len_m[i], "loss_up_db": h.loss_up[i], "loss_down_db": h.loss_down[i], "rx_dbm": h.rx_dbm[i],
-                "status": STATUS_NAMES[h.status[i] as usize]})));
+                "status": STATUS_NAMES[h.status[i] as usize],
+                "box_port": fp.home_port[i], "pon_port": fp.box_feed[h.box_[i] as usize].pon_port})));
         }
         // The `fiberweave` member travels with the features so a tool that
         // imports the design (aGIS does) knows the rules it was built with
@@ -334,6 +345,7 @@ impl Plan {
                 "co": self.co,
                 "stats": self.stats,
                 "bom": self.bom,
+                "connections": fp.connections,
             },
             "features": f,
         })

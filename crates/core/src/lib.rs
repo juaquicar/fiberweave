@@ -19,6 +19,7 @@
 
 pub mod config;
 pub mod design;
+pub mod fibres;
 pub mod geo;
 pub mod graph;
 pub mod plan;

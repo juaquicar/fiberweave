@@ -301,7 +301,7 @@ fn the_geojson_export_carries_the_rules_it_was_designed_with() {
     let v: serde_json::Value = serde_json::from_str(&plan.to_geojson()).unwrap();
     let m = &v["fiberweave"];
     assert_eq!(m["format"], "fiberweave-design");
-    assert_eq!(m["version"], 1);
+    assert_eq!(m["version"], 2);
     assert_eq!(m["pon"], "gpon-b+");
     assert_eq!(
         (m["split_l1"].as_u64(), m["split_l2"].as_u64()),
