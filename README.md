@@ -24,7 +24,7 @@ dig, where to put the splitters, how many fibres in each cable, and whether the
 light that leaves the central office still arrives at the last house with enough
 power to be read.
 
-`fiberweave` does a first complete design in **about 50 milliseconds**. It is a
+`fiberweave` does a first complete design in **a fraction of a second**. It is a
 single Rust engine that runs as a command-line tool and, compiled to
 WebAssembly, inside a web page. Because it is that fast, the design stops being
 a document and becomes something you can play with:
@@ -33,6 +33,19 @@ a document and becomes something you can play with:
 - **Click any home** and follow its light back to the central office, decibel by decibel.
 - **Split the light too many ways** and watch the far end of town go dark.
 - **Cut a cable** and see exactly who loses service.
+
+The cable goes where a crew would put it, never down the middle of the road.
+**On facades** (`--deploy facade`, the default, as most access networks are
+built) it is clipped along the front walls of the buildings and hung across
+the gaps and streets between them, falling back to a pavement duct only where
+there is no wall to follow. **Underground** (`--deploy duct`) it runs in new
+ducts under the pavement on either side of the street, crosses the carriageway
+in short trenches, and takes any duct you already own.
+
+For broad studies, many towns at once or an order of magnitude before any
+engineering, `--deploy street` keeps the simplest model: the cable follows the
+street centre lines as a road map draws them. It is quicker and a little
+cheaper, and it is what the first versions of fiberweave did.
 
 ## Try it
 
@@ -46,26 +59,26 @@ straight to your browser and the design is computed on your machine.
 $ fiberweave plan "Santa Fe, Granada, Spain"
 
   fiberweave Santa Fe, Spain
-  4,779 buildings · 7,866 homes passed · 141 left out (too costly to reach)
+  4,774 buildings · 7,843 homes passed · 156 left out (too costly to reach)
 
-  CENTRAL OFFICE  37.18997, -3.71782  (best spot found)
-  ROUTE           60.6 km  7.7 m per home
-  CABINETS        23  129 PON ports · split 1:8 × 1:8
-  BOXES           1,020  96 % of ports used
-  CABLE           12.1 km feeder · 43.1 km distribution  806 km of fibre in total
+  CENTRAL OFFICE  37.18928, -3.72047  (best spot found)
+  ROUTE           75.0 km  9.6 m per home
+  CABINETS        23  128 PON ports · split 1:8 × 1:8
+  BOXES           1,014  97 % of ports used
+  CABLE           14.0 km feeder · 46.0 km distribution  940 km of fibre in total
 
   OPTICAL BUDGET  GPON B+ · 13–28 dB window · 1 dB margin
-     22 dB █████████████████████████████████ 3,624
-     23 dB ██████████████████████████████████ 3,805
-     24 dB ████ 381
-     25 dB █ 56
-    ✓ 7,866 homes in budget
-    worst home: 25.4 dB over 6.7 km of fibre, -23.2 dBm at the ONT
+     22 dB ██████████████████████ 2,660
+     23 dB ██████████████████████████████████ 4,197
+     24 dB ██████ 645
+     25 dB ███ 341
+    ✓ 7,843 homes in budget
+    worst home: 26.0 dB over 8.2 km of fibre, -23.6 dBm at the ONT
 
-  COST            €2.72 M to pass 7,866 homes  €346 per home passed
-                  €3.36 M with 40 % take-up  €1,069 per home connected
+  COST            €1.73 M to pass 7,843 homes  €221 per home passed
+                  €2.38 M with 40 % take-up  €757 per home connected
 
-  designed in 49 ms
+  designed in 305 ms
 
   report  plans/santa-fe/report.html
   GIS     plans/santa-fe/network.geojson
@@ -74,7 +87,9 @@ $ fiberweave plan "Santa Fe, Granada, Spain"
 
 `report.html` is the interactive map as a single self-contained file.
 `network.geojson` opens in QGIS with every route segment, cabinet, box and home
-as a feature. `plan.json` is the full design for your own tooling.
+as a feature. Every route segment carries its `class` (new duct beside a road,
+footpath, track, existing duct, road crossing, facade, aerial crossing) and
+every cable, box and closure its `placement`: `duct`, `facade` or `aerial`. `plan.json` is the full design for your own tooling.
 
 ### Take it to your inventory: aGIS
 
@@ -84,6 +99,7 @@ class, both split ratios, the central office, the statistics, the bill of
 materials and every fibre connection of the network. GIS software ignores it;
 a tool that imports the design does not need a second file.
 
+The member also says how the cable is laid (`deploy`: `duct` or `facade`).
 The connections make the design a real GPON, not just a drawing. Each cable
 copy's fibres are numbered, and `connections` lists every join as `{at, a, b}`:
 an OLT PON port to its feeder fibre, a fibre spliced to the next one inside a
@@ -100,7 +116,12 @@ its OLT port; boxes say which (`pon_port`, `cabinet_splitter`,
 inventario* then adds the central office, cabinets, boxes, closures and cables
 to the inventory as a proposal, with their splitters and fibre counts, and
 registers every splice and port connection in the project's network graph, so
-each box traces back to its OLT port. Splits up to 1:16 per level are accepted.
+each box traces back to its OLT port. Each cable is recorded with its
+*situación* (Canalizado, Fachada or Aéreo, from its `placement`), each box and
+closure as in a manhole (Arqueta) or on a facade (Fachada), and each cabinet on
+a pedestal. Splits up to 1:16 per level are accepted. aGIS also runs the same
+engine in its own map, where *Tendido* chooses between underground and facade
+and the Catastro footprints give the facades to follow.
 
 ### Install
 
@@ -118,6 +139,8 @@ fiberweave plan "Hallstatt, Austria" --pon xgs-n1 --split 4x16   # XGS-PON with 
 fiberweave plan "Palmanova, Italy" --co 45.9054,13.3099            # you choose the central office
 fiberweave plan --bbox -3.75,37.17,-3.69,37.20                     # a rectangle instead of a town
 fiberweave plan "Lanjarón, Spain" --max-cost 0                     # connect everyone, whatever it costs
+fiberweave plan "Santa Fe, Granada, Spain" --deploy duct           # underground instead of on the facades
+fiberweave plan "Santa Fe, Granada, Spain" --deploy street         # along the centre lines, for a broad study
 fiberweave plan --site examples/hallstatt.site.json --strict       # offline; exit 2 if any home is out of budget
 fiberweave config > mine.toml                                      # every assumption, ready to edit
 fiberweave plan "Your town" --config mine.toml
@@ -136,15 +159,21 @@ can drive the design:
 fiberweave plan --site my-district.geojson
 ```
 
-- **Lines** are where cable can run. `"class"` is `major`, `street`, `service`,
-  `path`, `track` or `duct`; an OpenStreetMap `"highway"` value works too.
+- **Lines** are streets and ways. `"class"` is `major`, `street`, `service`,
+  `path`, `track` or `duct`; an OpenStreetMap `"highway"` value works too. A
+  street is a centre line: the new ducts go under its pavements, kept clear
+  of the walls on each side, never along the line itself.
 - **A line with `"class": "duct"`** (or `"existing": true`) is infrastructure
   that is already there. Pulling cable through it costs 4 per metre instead of
   18 to 55 for a new trench, so the route follows it whenever that pays off.
+  It does not need to touch the streets: every vertex within 40 m of a
+  pavement duct is joined to it.
 - **Points and polygons** are buildings. `"homes"` is taken as given, so the
   count is yours and not an estimate; `"homes": 0` leaves a building out.
+  Polygons are needed for `--deploy facade`: the footprint is the wall the
+  cable follows. A point is reached from the pavement duct instead.
 
-Lines join where they share a vertex, as in any routable network.
+Streets and paths join where they share a vertex, as in any routable network.
 
 ## What it decides for you
 
@@ -152,7 +181,7 @@ Lines join where they share a vertex, as in any routable network.
 |---|---|---|
 | 1 | **Who lives where** | Buildings from OpenStreetMap. Homes per building from `building:flats` when tagged, otherwise from footprint and storeys. Sheds, garages and ruins are ignored. |
 | 2 | **Where the central office goes** | The street node that minimises the total fibre distance to every home (a weighted 1-median). Or wherever you put it. |
-| 3 | **Where to dig** | A Steiner tree over the street graph: the cheapest set of streets that still reaches every home. Each street class has its own cost per metre. Mehlhorn's 2-approximation, so it stays fast on tens of thousands of nodes. |
+| 3 | **Where the cable runs** | Never along the centre of a road. The streets become two pavement ducts each, offset from the centre line as far as the walls allow, joined at every corner, with trenches across the road at least every 40 m; existing ducts join them. For facade deployment, the street-facing walls of every footprint are added, linked along the wall where buildings touch and through the air across gaps and streets. Then a Steiner tree picks the cheapest set of these that still reaches every home, each kind with its own cost per metre (Mehlhorn's 2-approximation, so it stays fast on tens of thousands of nodes). |
 | 4 | **What is not worth it** | A branch that costs more per home than your limit is left out. The lone farmhouse three kilometres up a track is shown in grey, not silently connected at any price. |
 | 5 | **Where the splitters go** | Distribution boxes are placed bottom-up along the tree: a box closes when it is full or when the next home would need too long a drop. Buildings with enough homes get their own boxes. Cabinets group boxes the same way. |
 | 6 | **How many fibres** | Fibres are counted on every segment and rounded up to real cable sizes (12 to 288), with spare. Splice closures appear wherever a cable branches. |
@@ -188,18 +217,24 @@ Splitter losses are the usual worst-case figures for PLC devices (1:8 → 10.5 d
 ## Measured
 
 Four real towns, bundled in [`examples/`](examples) so the numbers can be
-reproduced offline. Times are for building the street graph and designing the
-network on one core of a laptop CPU, not counting the download.
+reproduced offline. Times are for building the graph and designing the network,
+including the search for the best central office, on one core of a laptop CPU,
+not counting the download.
 
-| Town | Buildings | Homes | Route | Cabinets / boxes | Worst home | Per home passed | Time |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| Hallstatt, Austria | 820 | 1,058 | 14.2 km | 3 / 142 | 23.7 dB | €552 | 24 ms |
-| Lanjarón, Spain | 1,815 | 2,876 | 28.6 km | 10 / 401 | 24.5 dB | €362 | 63 ms |
-| Palmanova, Italy | 1,815 | 3,676 | 44.9 km | 11 / 508 | 25.2 dB | €544 | 20 ms |
-| Santa Fe, Spain | 4,779 | 7,866 | 60.6 km | 23 / 1,020 | 25.4 dB | €346 | 49 ms |
+| Town | Buildings | Homes | Route | Cabinets / boxes | Worst home | Per home passed, underground | on facades | Time |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Hallstatt, Austria | 820 | 1,055 | 16.4 km | 3 / 141 | 24.0 dB | €688 | €444 | 40 ms |
+| Lanjarón, Spain | 1,815 | 2,830 | 27.9 km | 9 / 392 | 24.1 dB | €409 | €257 | 100 ms |
+| Palmanova, Italy | 1,815 | 3,660 | 50.3 km | 11 / 505 | 25.1 dB | €670 | €466 | 50 ms |
+| Santa Fe, Spain | 4,778 | 7,841 | 75.0 km | 23 / 1,014 | 25.5 dB | €459 | €221 | 180 ms |
 
-In the browser, a full redesign of Santa Fe while dragging the central office
-takes about 25 ms including drawing it.
+Figures are for underground deployment except the facade cost, so that both
+models can be compared on the same network. Along the
+centre lines (`--deploy street`) Santa Fe needs 60.6 km of route at €346 per
+home passed, designed in about 90 ms. A facade design
+takes up to twice as long. Once a town is loaded, redesigning it with the
+central office fixed, which is what happens while you drag it, takes 12 ms for
+Santa Fe underground and 21 ms on facades.
 
 ## As a library
 
@@ -226,6 +261,9 @@ Run it with `cargo run -p fiberweave-core --example basic`.
 
 This is a first draft for an engineer, not a construction project.
 
+- **Street widths are guessed.** The pavement duct keeps clear of the walls
+  OpenStreetMap knows about, but the kerb and the services already under the
+  pavement are not in the map.
 - **From OpenStreetMap alone, it does not know what is already in the ground.**
   Every metre of route is costed as new civil works, which is the expensive
   case. Real projects reuse infrastructure wherever they can: give it your

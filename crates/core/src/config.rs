@@ -6,6 +6,11 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
+    /// How the cable is laid: `facade` (the default: along the front walls of
+    /// the buildings, with pavement ducts where there is no wall), `duct`
+    /// (underground, under the pavements and through existing ducts) or `street`
+    /// (simply along the street centre lines, for broad studies).
+    pub deploy: Deploy,
     /// Central office position as [lon, lat]. Chosen automatically when absent.
     pub co: Option<[f64; 2]>,
     /// PON class: gpon-b+, gpon-c+, xgs-n1, xgs-n2 or xgs-e1.
@@ -30,6 +35,34 @@ pub struct Config {
     pub demand: Demand,
     pub loss: Loss,
     pub cost: Costs,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Deploy {
+    /// Underground: new ducts under the pavements, crossings under the road,
+    /// and the operator's existing ducts.
+    #[serde(alias = "underground", alias = "canalizado")]
+    Duct,
+    /// Clipped along facades and hung across the gaps between them. The usual
+    /// way to reach homes in a town, and the default.
+    #[default]
+    #[serde(alias = "fachada", alias = "aerial")]
+    Facade,
+    /// Along the street centre lines, as a road map draws them: the simplest
+    /// model, for broad studies where the side of the street does not matter.
+    #[serde(alias = "viales", alias = "centreline", alias = "centerline")]
+    Street,
+}
+
+impl Deploy {
+    pub fn id(self) -> &'static str {
+        match self {
+            Deploy::Duct => "duct",
+            Deploy::Facade => "facade",
+            Deploy::Street => "street",
+        }
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -67,9 +100,13 @@ pub struct Loss {
 #[serde(default)]
 pub struct Costs {
     pub currency: String,
-    /// Civil works per metre for: major road, street, service road, footpath,
-    /// track, and pulling cable through a duct that already exists.
-    pub route_per_m: [f64; 6],
+    /// Civil works per metre for: a new duct under the pavement of a major
+    /// road, of a street and of a service road; a footpath; a track; pulling
+    /// cable through a duct that already exists; a trench across the road;
+    /// clipping cable to a facade; and hanging it across a gap. A shorter
+    /// list keeps the defaults for the rest.
+    #[serde(deserialize_with = "route_costs")]
+    pub route_per_m: [f64; N_ROUTE_CLASSES],
     /// Cable supply per metre for 12, 24, 48, 96, 144 and 288 fibres.
     pub cable_per_m: [f64; 6],
     pub cable_install_per_m: f64,
@@ -90,6 +127,7 @@ pub struct Costs {
 impl Default for Config {
     fn default() -> Self {
         Config {
+            deploy: Deploy::Facade,
             co: None,
             pon: "gpon-b+".into(),
             split_l1: 8,
@@ -133,7 +171,7 @@ impl Default for Costs {
     fn default() -> Self {
         Costs {
             currency: "EUR".into(),
-            route_per_m: [55.0, 40.0, 30.0, 25.0, 18.0, 4.0],
+            route_per_m: ROUTE_COSTS,
             cable_per_m: [0.9, 1.1, 1.5, 2.2, 3.0, 5.0],
             cable_install_per_m: 1.5,
             drop_per_m: 1.2,
@@ -153,6 +191,22 @@ impl Default for Costs {
 }
 
 pub const CABLE_SIZES: [u32; 6] = [12, 24, 48, 96, 144, 288];
+
+const N_ROUTE_CLASSES: usize = crate::site::N_CLASSES;
+const ROUTE_COSTS: [f64; N_ROUTE_CLASSES] = [55.0, 40.0, 30.0, 25.0, 18.0, 4.0, 95.0, 12.0, 25.0];
+
+fn route_costs<'de, D: serde::Deserializer<'de>>(d: D) -> Result<[f64; N_ROUTE_CLASSES], D::Error> {
+    let given = Vec::<f64>::deserialize(d)?;
+    if given.len() > N_ROUTE_CLASSES {
+        return Err(serde::de::Error::custom(format!(
+            "route_per_m has {} values, at most {N_ROUTE_CLASSES} expected",
+            given.len()
+        )));
+    }
+    let mut out = ROUTE_COSTS;
+    out[..given.len()].copy_from_slice(&given);
+    Ok(out)
+}
 
 /// Optical interface figures for a PON class.
 #[derive(Clone, Copy, Debug, Serialize)]

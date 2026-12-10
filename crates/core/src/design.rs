@@ -227,6 +227,13 @@ fn r6(v: f64) -> f64 {
 }
 
 pub fn design(p: &Prepared, cfg: &Config) -> Result<Plan, DesignError> {
+    if cfg.deploy != p.deploy {
+        return Err(DesignError(format!(
+            "the town was prepared for {} deployment, not {}",
+            p.deploy.id(),
+            cfg.deploy.id()
+        )));
+    }
     let pon = pon_class(&cfg.pon)
         .ok_or_else(|| DesignError(format!("unknown PON class '{}'", cfg.pon)))?;
     if !(2..=64).contains(&cfg.split_l1) || !(2..=64).contains(&cfg.split_l2) {
@@ -670,13 +677,9 @@ pub fn design(p: &Prepared, cfg: &Config) -> Result<Plan, DesignError> {
             }
         };
     for (i, name) in CLASS_NAMES.iter().enumerate() {
-        add(
-            "civil",
-            format!("Route along {name}"),
-            route_m[i],
-            "m",
-            c.route_per_m[i],
-        );
+        let mut item = name.to_string();
+        item[..1].make_ascii_uppercase();
+        add("civil", item, route_m[i], "m", c.route_per_m[i]);
     }
     for (i, size) in CABLE_SIZES.iter().enumerate() {
         add(
@@ -810,6 +813,7 @@ pub fn design(p: &Prepared, cfg: &Config) -> Result<Plan, DesignError> {
     let route_total: f64 = route_m.iter().sum();
     Ok(Plan {
         name: p.site.name.clone(),
+        deploy: cfg.deploy.id(),
         bbox: bbox.map(r6),
         co: Co {
             lon: r6(co[0]),

@@ -25,7 +25,7 @@ pub mod graph;
 pub mod plan;
 pub mod site;
 
-pub use config::{pon_class, splitter_loss_db, Config, PonClass, PON_CLASSES};
+pub use config::{pon_class, splitter_loss_db, Config, Deploy, PonClass, PON_CLASSES};
 pub use design::{design, homes_in, DesignError};
 pub use graph::Prepared;
 pub use plan::Plan;

@@ -16,9 +16,25 @@ pub const STATUS_NAMES: [&str; 3] = ["ok", "too weak", "too strong"];
 pub const DESIGN_FORMAT: &str = "fiberweave-design";
 pub const DESIGN_VERSION: u32 = 2;
 
+/// How cable is held on a route segment of each class: `duct` (in a pipe
+/// underground, new or existing), `facade` (clipped to a wall) or `aerial`
+/// (hung across a gap). This is what an inventory records as the cable's
+/// placement.
+pub fn placement(class: u8) -> &'static str {
+    use crate::site::{CLASS_AERIAL, CLASS_FACADE};
+    match class {
+        CLASS_FACADE => "facade",
+        CLASS_AERIAL => "aerial",
+        _ => "duct",
+    }
+}
+pub const PLACEMENTS: [&str; 3] = ["duct", "facade", "aerial"];
+
 #[derive(Serialize, Debug, Clone)]
 pub struct Plan {
     pub name: String,
+    /// `duct` or `facade`: how the design lays its cable.
+    pub deploy: &'static str,
     /// west, south, east, north
     pub bbox: [f64; 4],
     pub co: Co,
@@ -179,6 +195,28 @@ pub struct Cable {
     pub nodes: Vec<u32>,
 }
 
+impl Cable {
+    /// Metres of the run held each way, in the order of [`PLACEMENTS`].
+    pub fn placement_m(&self, t: &Tree) -> [f32; 3] {
+        let mut m = [0.0f32; 3];
+        for w in self.nodes.windows(2) {
+            let v = w[1] as usize;
+            let i = PLACEMENTS
+                .iter()
+                .position(|&p| p == placement(t.class[v]))
+                .unwrap_or(0);
+            m[i] += t.depth[v] - t.depth[w[0] as usize];
+        }
+        m
+    }
+    /// The placement that holds most of the run.
+    pub fn placement(&self, t: &Tree) -> &'static str {
+        let m = self.placement_m(t);
+        let i = (0..3).fold(0, |b, i| if m[i] > m[b] { i } else { b });
+        PLACEMENTS[i]
+    }
+}
+
 impl Plan {
     /// The cables to lay, as continuous runs. The tree stores fibre counts per
     /// street segment; an inventory wants one record per cable.
@@ -277,7 +315,8 @@ impl Plan {
             };
             f.push(json!({"type": "Feature",
                 "geometry": {"type": "LineString", "coordinates": [[t.lon[pa], t.lat[pa]], [t.lon[v], t.lat[v]]]},
-                "properties": {"layer": "route", "tier": tier, "class": t.class[v], "feeder_fibres": t.feeder[v],
+                "properties": {"layer": "route", "tier": tier, "class": t.class[v],
+                    "placement": placement(t.class[v]), "feeder_fibres": t.feeder[v],
                     "distribution_fibres": t.distribution[v], "drops": t.drops[v], "from_co_m": t.depth[v]}}));
         }
         for (i, c) in cables.iter().enumerate() {
@@ -286,17 +325,21 @@ impl Plan {
                 .iter()
                 .map(|&v| [t.lon[v as usize], t.lat[v as usize]])
                 .collect();
+            let m = c.placement_m(t);
             f.push(json!({"type": "Feature",
                 "geometry": {"type": "LineString", "coordinates": line},
                 "properties": {"layer": "cable", "id": i, "tier": c.tier, "fibres_used": c.fibres,
-                    "fibres": c.size, "cables": c.cables, "length_m": c.length_m}}));
+                    "fibres": c.size, "cables": c.cables, "length_m": c.length_m,
+                    "placement": c.placement(t),
+                    "placement_m": {"duct": m[0], "facade": m[1], "aerial": m[2]}}}));
         }
         for v in 1..t.lon.len() {
             if let Some(&id) = fp.closure_id.get(&(v as u32)) {
                 f.push(pt(
                     t.lon[v],
                     t.lat[v],
-                    json!({"layer": "closure", "id": id, "splices": fp.closure_splices[id as usize]}),
+                    json!({"layer": "closure", "id": id, "splices": fp.closure_splices[id as usize],
+                        "placement": placement(t.class[v])}),
                 ));
             }
         }
@@ -316,6 +359,7 @@ impl Plan {
                 t.lon[n],
                 t.lat[n],
                 json!({"layer": "box", "id": i, "cabinet": self.boxes.cabinet[i],
+                "placement": if n == 0 { "duct" } else { placement(t.class[n]) },
                 "homes": self.boxes.homes[i], "mdu": self.boxes.mdu[i] == 1,
                 "splices": fp.box_splices[i], "pon_port": fp.box_feed[i].pon_port,
                 "cabinet_splitter": fp.box_feed[i].cabinet_splitter,
@@ -339,6 +383,7 @@ impl Plan {
                 "format": DESIGN_FORMAT,
                 "version": DESIGN_VERSION,
                 "name": self.name,
+                "deploy": self.deploy,
                 "pon": self.optics.pon.id,
                 "split_l1": self.optics.split_l1,
                 "split_l2": self.optics.split_l2,

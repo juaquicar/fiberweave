@@ -149,6 +149,8 @@ body.report #controls, body.report form#search, body.report .chips { display: no
     </div>
     <div id="controls">
       <h3 data-t="tune">Redesign it live</h3>
+      <div class="row"><label data-t="c_deploy">Cable laid</label>
+        <select id="c-deploy"><option value="facade" data-t="d_facade">On facades</option><option value="duct" data-t="d_duct">Underground</option><option value="street" data-t="d_street">Along the streets (broad study)</option></select></div>
       <div class="row"><label data-t="c_pon">Technology</label>
         <select id="c-pon"><option value="gpon-b+">GPON B+</option><option value="gpon-c+">GPON C+</option><option value="xgs-n1">XGS-PON N1</option><option value="xgs-n2">XGS-PON N2</option><option value="xgs-e1">XGS-PON E1</option></select></div>
       <div class="row"><label data-t="c_split">Splitters (cabinet × box)</label>
@@ -203,7 +205,7 @@ const I18N = {
   en: {
     ph: "Type a town…", design: "Design", network: "The network", k_homes: "homes lit", k_route: "of route built",
     k_cab: "cabinets · PON ports", k_box: "distribution boxes", k_fibre: "of optical fibre", k_cost: "per home passed",
-    tune: "Redesign it live", c_pon: "Technology", c_split: "Splitters (cabinet × box)", c_cost: "Max. civil cost per home",
+    tune: "Redesign it live", c_deploy: "Cable laid", d_duct: "Underground, under the pavements", d_facade: "On facades", d_street: "Along the streets (broad study)", c_pon: "Technology", c_split: "Splitters (cabinet × box)", c_cost: "Max. civil cost per home",
     c_take: "Take-up", hint_co: "<b>Drag the central office</b> on the map: the whole network redesigns as you move it.",
     replay: "▶ Replay", cut: "✂ Cut a cable", cut_hint: "Click any cable on the map to cut it and see who goes dark.",
     cut_res: (n, pct, b) => `<b>${n} homes dark</b>${pct} % of the network loses service from one cut. ${b} distribution boxes are downstream of it.`,
@@ -233,7 +235,7 @@ const I18N = {
   es: {
     ph: "Escribe un municipio…", design: "Diseñar", network: "La red", k_homes: "hogares iluminados", k_route: "de trazado",
     k_cab: "armarios · puertos PON", k_box: "cajas de distribución", k_fibre: "de fibra óptica", k_cost: "por hogar pasado",
-    tune: "Rediséñala en vivo", c_pon: "Tecnología", c_split: "Splitters (armario × caja)", c_cost: "Obra civil máx. por hogar",
+    tune: "Rediséñala en vivo", c_deploy: "Tendido", d_duct: "Canalizado, bajo las aceras", d_facade: "Por fachada", d_street: "Por viales (estudio global)", c_pon: "Tecnología", c_split: "Splitters (armario × caja)", c_cost: "Obra civil máx. por hogar",
     c_take: "Penetración", hint_co: "<b>Arrastra la central</b> en el mapa: toda la red se rediseña mientras la mueves.",
     replay: "▶ Repetir", cut: "✂ Cortar un cable", cut_hint: "Haz clic en cualquier cable del mapa para cortarlo y ver quién se queda a oscuras.",
     cut_res: (n, pct, b) => `<b>${n} hogares a oscuras</b>El ${pct} % de la red pierde servicio con un solo corte. Hay ${b} cajas de distribución aguas abajo.`,
@@ -262,9 +264,10 @@ const I18N = {
   },
 };
 const BOM_ES = [
-  [/^Route along major road/, "Trazado por carretera principal"], [/^Route along street/, "Trazado por calle"],
-  [/^Route along service road/, "Trazado por vía de servicio"], [/^Route along footpath/, "Trazado por camino peatonal"],
-  [/^Route along track/, "Trazado por pista"], [/^Feeder cable, (\d+) fibres/, "Cable de alimentación, $1 fibras"],
+  [/^New duct beside a major road/, "Canalización nueva en acera de carretera"], [/^New duct beside a street/, "Canalización nueva en acera"],
+  [/^New duct beside a service road/, "Canalización nueva junto a vía de servicio"], [/^Footpath/, "Canalización por camino peatonal"],
+  [/^Track/, "Zanja por pista"], [/^Existing duct/, "Canalización existente"], [/^Road crossing/, "Cruce de calzada"],
+  [/^Facade/, "Tendido por fachada"], [/^Aerial crossing/, "Cruce aéreo"], [/^Feeder cable, (\d+) fibres/, "Cable de alimentación, $1 fibras"],
   [/^Distribution cable, (\d+) fibres/, "Cable de distribución, $1 fibras"], [/^Street cabinet \((\d+) splitter slots\)/, "Armario de calle ($1 splitters)"],
   [/^Splitter (1:\d+) \(first stage\)/, "Splitter $1 (primer nivel)"], [/^Distribution box with (1:\d+) splitter/, "Caja de distribución con splitter $1"],
   [/^Splice closure/, "Caja de empalme"], [/^Fusion splice/, "Empalme por fusión"], [/^OLT chassis/, "Chasis OLT"],
@@ -280,7 +283,7 @@ const $ = (id) => document.getElementById(id);
 // ---------------------------------------------------------------- state
 const WASM_URL = QS.get("wasm") || "fiberweave.wasm";
 let W = null, plan = null, G = null, selected = -1, pulses = [], busy = false;
-const cfg = { co: null, pon: "gpon-b+", split_l1: 8, split_l2: 8, take_rate: 0.4, max_route_cost_per_home: 2500 };
+const cfg = { co: null, deploy: ["duct", "street"].includes(QS.get("deploy")) ? QS.get("deploy") : "facade", pon: "gpon-b+", split_l1: 8, split_l2: 8, take_rate: 0.4, max_route_cost_per_home: 2500 };
 const anim = { on: false, t0: 0, dur: 9000, D: Infinity };
 const cut = { mode: false, node: -1, down: null };
 let netDirty = true;
@@ -820,7 +823,8 @@ coMarker.on("drag", () => {
 function setPlanKeepMarker(p) { const ll = coMarker.getLngLat(); setPlan(p, { animate: false, fit: false }); coMarker.setLngLat(ll); }
 coMarker.on("dragend", () => { const ll = coMarker.getLngLat(); cfg.co = [ll.lng, ll.lat]; redesign(); });
 
-for (const [id, key, f] of [["c-pon", "pon", String], ["c-l1", "split_l1", Number], ["c-l2", "split_l2", Number]])
+$("c-deploy").value = cfg.deploy;
+for (const [id, key, f] of [["c-deploy", "deploy", String], ["c-pon", "pon", String], ["c-l1", "split_l1", Number], ["c-l2", "split_l2", Number]])
   $(id).addEventListener("change", (e) => { cfg[key] = f(e.target.value); redesign(); });
 $("c-cost").addEventListener("input", (e) => { const v = +e.target.value; cfg.max_route_cost_per_home = v >= 12500 ? 0 : v; redesign(); });
 $("c-take").addEventListener("input", (e) => { cfg.take_rate = +e.target.value / 100; redesign(); });

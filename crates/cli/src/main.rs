@@ -3,7 +3,7 @@
 mod fetch;
 mod term;
 
-use fiberweave_core::{design, Config, Prepared, Site};
+use fiberweave_core::{design, Config, Deploy, Prepared, Site};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -19,6 +19,9 @@ USAGE
 OPTIONS
   --bbox W,S,E,N       design this rectangle instead of a whole administrative area
   --co LAT,LON         put the central office here (default: the best spot is found)
+  --deploy MODE        facade (default): along the front walls of the buildings;
+                       duct: underground, under the pavements and through existing ducts;
+                       street: simply along the street centre lines, for broad studies
   --pon CLASS          gpon-b+ (default), gpon-c+, xgs-n1, xgs-n2, xgs-e1
   --split AxB          splitter cascade, cabinet x box (default 8x8)
   --take-rate F        share of homes that subscribe, 0..1 (default 0.4)
@@ -32,6 +35,7 @@ OPTIONS
 EXAMPLES
   fiberweave plan \"Lanjarón, Spain\"
   fiberweave plan \"Hallstatt\" --pon xgs-n1 --split 4x16
+  fiberweave plan \"Santa Fe, Granada, Spain\" --deploy duct
   fiberweave plan --site examples/lanjaron.site.json --co 36.9186,-3.4812
 ";
 
@@ -43,6 +47,7 @@ struct Args {
     out: Option<PathBuf>,
     config: Option<PathBuf>,
     co: Option<[f64; 2]>,
+    deploy: Option<Deploy>,
     pon: Option<String>,
     split: Option<(u32, u32)>,
     take_rate: Option<f64>,
@@ -73,6 +78,7 @@ fn parse_args() -> Result<Args, String> {
         out: None,
         config: None,
         co: None,
+        deploy: None,
         pon: None,
         split: None,
         take_rate: None,
@@ -94,6 +100,14 @@ fn parse_args() -> Result<Args, String> {
                 a.co = Some([lon, lat]);
             }
             "--pon" => a.pon = Some(val("--pon")?),
+            "--deploy" => {
+                a.deploy = Some(match val("--deploy")?.to_ascii_lowercase().as_str() {
+                    "duct" | "underground" => Deploy::Duct,
+                    "facade" | "façade" => Deploy::Facade,
+                    "street" | "centreline" | "centerline" => Deploy::Street,
+                    _ => return Err("--deploy: expected duct, facade or street".into()),
+                })
+            }
             "--split" => {
                 let v = val("--split")?;
                 let (l1, l2) = v
@@ -235,6 +249,9 @@ fn run() -> Result<ExitCode, String> {
     if a.co.is_some() {
         cfg.co = a.co;
     }
+    if let Some(d) = a.deploy {
+        cfg.deploy = d;
+    }
     if let Some(p) = &a.pon {
         cfg.pon = p.clone();
     }
@@ -251,7 +268,7 @@ fn run() -> Result<ExitCode, String> {
 
     let started = std::time::Instant::now();
     let site_json = site.to_json();
-    let prepared = Prepared::new(site);
+    let prepared = Prepared::with_deploy(site, cfg.deploy);
     let plan = design(&prepared, &cfg).map_err(|e| e.to_string())?;
     let elapsed = started.elapsed();
 

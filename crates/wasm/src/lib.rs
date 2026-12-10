@@ -88,11 +88,16 @@ pub unsafe extern "C" fn fw_design(ptr: *const u8, len: usize, what: u32) -> u32
             return 0;
         }
     };
-    let state = STATE.lock().unwrap();
-    let Some(p) = state.as_ref() else {
+    let mut state = STATE.lock().unwrap();
+    let Some(p) = state.as_mut() else {
         set_out("no town loaded".into());
         return 0;
     };
+    // the graph depends on how the cable is laid: rebuild it on a change
+    if p.deploy != cfg.deploy {
+        let site = std::mem::take(&mut p.site);
+        *p = Prepared::with_deploy(site, cfg.deploy);
+    }
     match design(p, &cfg) {
         Ok(plan) => {
             set_out(if what == 1 {

@@ -16,15 +16,31 @@ pub const CLASS_TRACK: u8 = 4;
 /// be pulled through it for a fraction of what a new trench costs. OpenStreetMap
 /// knows nothing about it; it comes from an operator's own inventory.
 pub const CLASS_DUCT: u8 = 5;
-pub const N_CLASSES: usize = 6;
+/// A new trench across the carriageway, from one pavement to the other.
+pub const CLASS_CROSSING: u8 = 6;
+/// Cable clipped along the front wall of a building.
+pub const CLASS_FACADE: u8 = 7;
+/// Cable hung in the air between two facades, usually across a street.
+pub const CLASS_AERIAL: u8 = 8;
+pub const N_CLASSES: usize = 9;
+/// What building along each class means. Streets are never dug along their
+/// centre line: the first three classes are a new duct under the pavement
+/// beside a road of that kind.
 pub const CLASS_NAMES: [&str; N_CLASSES] = [
-    "major road",
-    "street",
-    "service road",
+    "new duct beside a major road",
+    "new duct beside a street",
+    "new duct beside a service road",
     "footpath",
     "track",
     "existing duct",
+    "road crossing",
+    "facade",
+    "aerial crossing",
 ];
+/// Classes a building can hang its drop from.
+pub fn class_takes_drops(class: u8) -> bool {
+    class <= CLASS_DUCT
+}
 
 pub const KIND_RESIDENTIAL: u8 = 0;
 pub const KIND_HOUSE: u8 = 1;
@@ -48,6 +64,9 @@ pub struct Building {
     /// 0 = not tagged.
     pub flats: u16,
     pub kind: u8,
+    /// Outer ring of the footprint as lon, lat, without repeating the first
+    /// point. Empty when only the position is known.
+    pub outline: Vec<[f64; 2]>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -212,6 +231,7 @@ impl Site {
                         .collect()]
                 };
                 let (mut area, mut cx, mut cy, mut n) = (0.0, 0.0, 0.0, 0.0);
+                let mut biggest: (f64, Option<&Vec<[f64; 2]>>) = (0.0, None);
                 for r in rings.iter().filter(|r| r.len() >= 3) {
                     let (a, c) = ring_area_centroid(r);
                     let w = a.max(1.0);
@@ -219,11 +239,15 @@ impl Site {
                     cx += c[0] * w;
                     cy += c[1] * w;
                     n += w;
+                    if a > biggest.0 {
+                        biggest = (a, Some(r));
+                    }
                 }
                 if n == 0.0 || area < 20.0 {
                     continue;
                 }
                 let c = proj.inv([cx / n, cy / n]);
+                let outline = biggest.1.map(|r| outline_of(r, &proj)).unwrap_or_default();
                 let num = |k: &str| {
                     el.tags
                         .get(k)
@@ -236,6 +260,7 @@ impl Site {
                     levels: num("building:levels").map_or(0, |v| v.clamp(0.0, 200.0).round() as u8),
                     flats: num("building:flats").map_or(0, |v| v.clamp(0.0, 5000.0).round() as u16),
                     kind,
+                    outline,
                 });
             }
         }
@@ -257,7 +282,7 @@ impl Site {
             .map_or((0.0, 0.0), |r| (r.pts[0][0], r.pts[0][1]));
         let i = |v: f64, o: f64| ((v - o) * 1e6).round() as i32;
         let mut f = SiteFile {
-            fiberweave_site: 1,
+            fiberweave_site: 2,
             name: self.name.clone(),
             lon0,
             lat0,
@@ -283,6 +308,14 @@ impl Site {
                 b.flats as i32,
                 b.kind as i32,
             ]);
+            f.bn.push(b.outline.len() as u32);
+            let (mut px, mut py) = (i(b.lon, lon0), i(b.lat, lat0));
+            for p in &b.outline {
+                let (x, y) = (i(p[0], lon0), i(p[1], lat0));
+                f.bp.push(x - px);
+                f.bp.push(y - py);
+                (px, py) = (x, y);
+            }
         }
         serde_json::to_string(&f).expect("site serialises")
     }
@@ -290,7 +323,7 @@ impl Site {
     pub fn from_json(json: &str) -> Result<Site, SiteError> {
         let f: SiteFile = serde_json::from_str(json)
             .map_err(|e| SiteError(format!("not a fiberweave site file: {e}")))?;
-        if f.fiberweave_site != 1 {
+        if !(1..=2).contains(&f.fiberweave_site) {
             return Err(SiteError("unsupported site file version".into()));
         }
         let d = |v: i32, o: f64| q(o + v as f64 / 1e6);
@@ -316,8 +349,21 @@ impl Site {
                 pts,
             });
         }
+        let mut k = 0;
         for i in 0..f.b.len() / 6 {
             let b = &f.b[i * 6..i * 6 + 6];
+            let n = f.bn.get(i).copied().unwrap_or(0) as usize;
+            if k + 2 * n > f.bp.len() {
+                return Err(SiteError("truncated site file".into()));
+            }
+            let (mut x, mut y) = (b[0], b[1]);
+            let mut outline = Vec::with_capacity(n);
+            for _ in 0..n {
+                x += f.bp[k];
+                y += f.bp[k + 1];
+                k += 2;
+                outline.push([d(x, f.lon0), d(y, f.lat0)]);
+            }
             site.buildings.push(Building {
                 lon: d(b[0], f.lon0),
                 lat: d(b[1], f.lat0),
@@ -325,6 +371,7 @@ impl Site {
                 levels: b[3] as u8,
                 flats: b[4] as u16,
                 kind: b[5] as u8,
+                outline,
             });
         }
         Ok(site)
@@ -424,6 +471,7 @@ impl Site {
                     };
                     let proj = Proj::new(first[0], first[1]);
                     let (mut area, mut cx, mut cy, mut n) = (0.0, 0.0, 0.0, 0.0);
+                    let mut outline: (f64, Vec<[f64; 2]>) = (0.0, Vec::new());
                     for r in &rings {
                         let m: Vec<[f64; 2]> = r.iter().map(|p| proj.fwd(p[0], p[1])).collect();
                         let (a, c) = ring_area_centroid(&m);
@@ -432,6 +480,9 @@ impl Site {
                         cx += c[0] * w;
                         cy += c[1] * w;
                         n += w;
+                        if m.len() >= 3 && a > outline.0 {
+                            outline = (a, outline_of(&m, &proj));
+                        }
                     }
                     if n == 0.0 {
                         continue;
@@ -458,6 +509,7 @@ impl Site {
                         levels: num("levels").map_or(0, |v| v.clamp(0.0, 200.0).round() as u8),
                         flats: homes.map_or(0, |v| v.clamp(0.0, 5000.0).round() as u16),
                         kind,
+                        outline: outline.1,
                     });
                 }
                 _ => {}
@@ -510,6 +562,26 @@ struct Geometry {
     coordinates: serde_json::Value,
 }
 
+/// A projected ring back to lon/lat, quantised, without the closing point or
+/// repeated vertices.
+fn outline_of(ring: &[[f64; 2]], proj: &Proj) -> Vec<[f64; 2]> {
+    let mut out: Vec<[f64; 2]> = Vec::with_capacity(ring.len());
+    for p in ring {
+        let ll = proj.inv(*p);
+        let ll = [q(ll[0]), q(ll[1])];
+        if out.last() != Some(&ll) {
+            out.push(ll);
+        }
+    }
+    if out.len() > 1 && out.first() == out.last() {
+        out.pop();
+    }
+    if out.len() < 3 {
+        out.clear();
+    }
+    out
+}
+
 #[derive(Serialize, Deserialize, Default)]
 struct SiteFile {
     fiberweave_site: u32,
@@ -524,4 +596,11 @@ struct SiteFile {
     rp: Vec<i32>,
     /// six integers per building: lon, lat, area m², levels, flats, kind
     b: Vec<i32>,
+    /// points in each building outline (version 2)
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    bn: Vec<u32>,
+    /// outline lon/lat pairs in 1e-6°, delta-encoded starting from the
+    /// building's own position
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    bp: Vec<i32>,
 }

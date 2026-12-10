@@ -1,4 +1,4 @@
-use fiberweave_core::{design, splitter_loss_db, Config, Plan, Prepared, Site};
+use fiberweave_core::{design, splitter_loss_db, Config, Deploy, Plan, Prepared, Site};
 
 const HAMLET: &str = include_str!("../data/hamlet.json");
 
@@ -247,7 +247,7 @@ fn an_existing_duct_is_cheaper_than_a_new_trench() {
     let civil = |p: &Plan, item: &str| {
         p.bom
             .iter()
-            .filter(|l| l.group == "civil" && l.item.contains(item))
+            .filter(|l| l.group == "civil" && l.item.to_lowercase().contains(item))
             .map(|l| l.qty)
             .sum::<f64>()
     };
@@ -313,4 +313,199 @@ fn the_geojson_export_carries_the_rules_it_was_designed_with() {
     // still a plain FeatureCollection for any GIS
     assert_eq!(v["type"], "FeatureCollection");
     assert!(v["features"].as_array().is_some_and(|f| !f.is_empty()));
+}
+
+/// Distance in metres from a point to a street centre line of the site.
+fn to_centre_line(site: &Site, lon: f64, lat: f64) -> f64 {
+    let k = 111_320.0 * lat.to_radians().cos();
+    let p = [lon * k, lat * 111_320.0];
+    let mut best = f64::INFINITY;
+    for r in site.roads.iter().filter(|r| r.class <= 2) {
+        for w in r.pts.windows(2) {
+            let (a, b) = (
+                [w[0][0] * k, w[0][1] * 111_320.0],
+                [w[1][0] * k, w[1][1] * 111_320.0],
+            );
+            let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+            let l2 = (dx * dx + dy * dy).max(1e-12);
+            let t = (((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2).clamp(0.0, 1.0);
+            best =
+                best.min(((p[0] - a[0] - t * dx).powi(2) + (p[1] - a[1] - t * dy).powi(2)).sqrt());
+        }
+    }
+    best
+}
+
+#[test]
+fn cable_never_runs_down_the_middle_of_the_road() {
+    for deploy in [Deploy::Duct, Deploy::Facade] {
+        let site = Site::from_geojson(&two_streets(false), "x").unwrap();
+        let cfg = Config {
+            deploy,
+            max_route_cost_per_home: 0.0,
+            ..Config::default()
+        };
+        let plan = design(&Prepared::with_deploy(site.clone(), deploy), &cfg).unwrap();
+        let t = &plan.tree;
+        let mut along = 0.0;
+        for v in 1..t.lon.len() {
+            // only a crossing goes over the centre line, and only across it
+            if t.class[v] == 6 || t.class[v] == 8 {
+                continue;
+            }
+            let pa = t.parent[v] as usize;
+            let mid = ((t.lon[v] + t.lon[pa]) / 2.0, (t.lat[v] + t.lat[pa]) / 2.0);
+            let d = to_centre_line(&site, mid.0, mid.1);
+            assert!(
+                d > 0.9,
+                "{deploy:?}: segment {v} (class {}) is {d:.2} m from the centre line",
+                t.class[v]
+            );
+            along += (t.depth[v] - t.depth[pa]) as f64;
+        }
+        assert!(along > 300.0);
+        assert_eq!(plan.deploy, deploy.id());
+        assert_eq!(plan.stats.homes, plan.stats.homes_ok);
+    }
+}
+
+#[test]
+fn a_facade_design_follows_the_walls() {
+    let site = Site::from_geojson(&two_streets(false), "x").unwrap();
+    let cfg = Config {
+        deploy: Deploy::Facade,
+        ..Config::default()
+    };
+    let facade = design(&Prepared::with_deploy(site.clone(), Deploy::Facade), &cfg).unwrap();
+    let underground = Config {
+        deploy: Deploy::Duct,
+        ..Config::default()
+    };
+    let duct = design(&Prepared::with_deploy(site, Deploy::Duct), &underground).unwrap();
+    let on = |p: &Plan, classes: &[u8]| -> f32 {
+        let t = &p.tree;
+        (1..t.lon.len())
+            .filter(|&v| classes.contains(&t.class[v]))
+            .map(|v| t.depth[v] - t.depth[t.parent[v] as usize])
+            .sum()
+    };
+    assert!(
+        on(&facade, &[7, 8]) > 100.0,
+        "the row of footprints is cabled along its walls"
+    );
+    assert_eq!(
+        on(&duct, &[7, 8]),
+        0.0,
+        "an underground design never uses a wall"
+    );
+    assert!(facade.stats.cost_passed < duct.stats.cost_passed);
+    // every cable says how it is held, for the inventory
+    let v: serde_json::Value = serde_json::from_str(&facade.to_geojson()).unwrap();
+    assert_eq!(v["fiberweave"]["deploy"], "facade");
+    let cables: Vec<&serde_json::Value> = v["features"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|f| f["properties"]["layer"] == "cable")
+        .collect();
+    assert!(!cables.is_empty());
+    for c in &cables {
+        let p = &c["properties"];
+        assert!(["duct", "facade", "aerial"].contains(&p["placement"].as_str().unwrap()));
+        let m = &p["placement_m"];
+        let sum = m["duct"].as_f64().unwrap()
+            + m["facade"].as_f64().unwrap()
+            + m["aerial"].as_f64().unwrap();
+        assert!((sum - p["length_m"].as_f64().unwrap()).abs() < 0.5);
+    }
+    assert!(cables
+        .iter()
+        .any(|c| c["properties"]["placement"] != "duct"));
+}
+
+#[test]
+fn a_town_prepared_one_way_is_not_designed_the_other() {
+    let site = Site::from_json(HAMLET).unwrap();
+    let cfg = Config {
+        deploy: Deploy::Duct,
+        ..Config::default()
+    };
+    assert!(design(&Prepared::new(site), &cfg).is_err());
+    assert_eq!(
+        Config::default().deploy,
+        Deploy::Facade,
+        "facades are the default"
+    );
+}
+
+#[test]
+fn older_cost_lists_keep_the_new_defaults() {
+    let cfg: Config =
+        serde_json::from_str(r#"{"deploy":"fachada","cost":{"route_per_m":[50,40,30,25,18,4]}}"#)
+            .unwrap();
+    assert_eq!(cfg.deploy, Deploy::Facade);
+    assert_eq!(cfg.cost.route_per_m[0], 50.0);
+    assert_eq!(
+        cfg.cost.route_per_m[6..],
+        Config::default().cost.route_per_m[6..]
+    );
+}
+
+#[test]
+fn footprints_survive_the_site_file() {
+    let site = Site::from_geojson(&two_streets(false), "x").unwrap();
+    let again = Site::from_json(&site.to_json()).unwrap();
+    let with: Vec<_> = site
+        .buildings
+        .iter()
+        .filter(|b| !b.outline.is_empty())
+        .collect();
+    assert_eq!(with.len(), 20);
+    for (a, b) in site.buildings.iter().zip(&again.buildings) {
+        assert_eq!(a.outline, b.outline);
+    }
+    // a version 1 file, without outlines, still loads
+    assert!(Site::from_json(HAMLET)
+        .unwrap()
+        .buildings
+        .iter()
+        .all(|b| b.outline.is_empty()));
+}
+
+#[test]
+fn a_broad_study_follows_the_centre_lines() {
+    let site = Site::from_geojson(&two_streets(false), "x").unwrap();
+    let cfg = Config {
+        deploy: Deploy::Street,
+        max_route_cost_per_home: 0.0,
+        ..Config::default()
+    };
+    let plan = design(&Prepared::with_deploy(site.clone(), Deploy::Street), &cfg).unwrap();
+    let t = &plan.tree;
+    for v in 1..t.lon.len() {
+        assert!(
+            t.class[v] <= 5,
+            "no crossings, walls or spans in a broad study"
+        );
+        let pa = t.parent[v] as usize;
+        if t.class[v] <= 2 {
+            let mid = ((t.lon[v] + t.lon[pa]) / 2.0, (t.lat[v] + t.lat[pa]) / 2.0);
+            assert!(to_centre_line(&site, mid.0, mid.1) < 0.5);
+        }
+    }
+    assert_eq!(plan.deploy, "street");
+    assert_eq!(plan.stats.homes, plan.stats.homes_ok);
+    let duct = design(
+        &Prepared::with_deploy(site, Deploy::Duct),
+        &Config {
+            deploy: Deploy::Duct,
+            max_route_cost_per_home: 0.0,
+            ..Config::default()
+        },
+    )
+    .unwrap();
+    assert!(
+        plan.stats.route_m < duct.stats.route_m,
+        "one line per street, not two pavements"
+    );
 }
