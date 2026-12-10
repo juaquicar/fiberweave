@@ -304,6 +304,16 @@ tools/        build scripts for the demo, the page and the video
 
 ## License
 
-[GNU AGPL-3.0-or-later](LICENSE) © 2026 Juanma Quijada. You can use, modify and
-redistribute it; if you distribute it or run a modified version as a network
-service, you must publish your source under the same license.
+[GNU AGPL-3.0-or-later](LICENSE) © 2026 Juanma Quijada.
+
+The AGPL is a deliberate choice. You can use fiberweave for free for any
+purpose, including paid design work for your clients, and change it as you
+like. But if you distribute it, or run a modified version as a service for
+other people over a network, you must publish the source of your version under
+the same licence. That stops anyone from turning the engine into a closed
+product or closed SaaS, and keeps every improvement open for everyone who
+plans fibre networks. See [Why fiberweave is AGPL](CONTRIBUTING.md#why-fiberweave-is-agpl)
+for the details and for other licensing terms.
+
+Contributions are welcome; [CONTRIBUTING.md](CONTRIBUTING.md) explains how,
+including the licensing terms for contributions.
