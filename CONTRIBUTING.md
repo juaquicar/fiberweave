@@ -58,8 +58,9 @@ under the same licence. In practice this means:
 
 This keeps every improvement to fiberweave available to everyone who plans
 fibre networks, which is the point of the project. If the AGPL does not fit
-your use (for example, you want to embed fiberweave in a proprietary product),
-other terms can be arranged: contact the maintainer through
+your use (for example, you want to embed fiberweave in a proprietary product or
+a closed service), you can buy a **commercial licence** from the copyright
+holder, Juan Manuel Quijada: contact him through
 [GitHub](https://github.com/juaquicar).
 
 ## Licensing of contributions
