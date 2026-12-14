@@ -119,9 +119,20 @@ registers every splice and port connection in the project's network graph, so
 each box traces back to its OLT port. Each cable is recorded with its
 *situación* (Canalizado, Fachada or Aéreo, from its `placement`), each box and
 closure as in a manhole (Arqueta) or on a facade (Fachada), and each cabinet on
-a pedestal. Splits up to 1:16 per level are accepted. aGIS also runs the same
-engine in its own map, where *Tendido* chooses between underground and facade
-and the Catastro footprints give the facades to follow.
+a pedestal. Splits up to 1:16 per level are accepted, and a design of up to
+4,000 pieces of equipment and cables with up to 256 PON ports: for a larger
+town, design it in parts with `--bbox`.
+
+An inventory records a cable as a line that never crosses itself, and the
+export keeps to that: where a route doubles back for a few metres (a pavement
+meeting a crossing, the corner of a facade), the cable line goes straight on,
+and `length_m` still gives the length of the route. `crates/core/tests/inventory.rs`
+holds the export to what the import needs: simple cable lines, every connection
+between ends that exist and stand in the same place, every splice inside a
+closure, cabinet or box.
+
+aGIS also runs the same engine in its own map, where *Tendido* chooses between
+underground and facade and the Catastro footprints give the facades to follow.
 
 ### Install
 

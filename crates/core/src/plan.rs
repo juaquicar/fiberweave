@@ -320,11 +320,13 @@ impl Plan {
                     "distribution_fibres": t.distribution[v], "drops": t.drops[v], "from_co_m": t.depth[v]}}));
         }
         for (i, c) in cables.iter().enumerate() {
-            let line: Vec<[f64; 2]> = c
-                .nodes
-                .iter()
-                .map(|&v| [t.lon[v as usize], t.lat[v as usize]])
-                .collect();
+            // an inventory records a cable as a line that never crosses itself
+            let line = crate::geo::simple_line(
+                &c.nodes
+                    .iter()
+                    .map(|&v| [t.lon[v as usize], t.lat[v as usize]])
+                    .collect::<Vec<_>>(),
+            );
             let m = c.placement_m(t);
             f.push(json!({"type": "Feature",
                 "geometry": {"type": "LineString", "coordinates": line},
